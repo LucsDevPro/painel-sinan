@@ -1,0 +1,46 @@
+:root{
+  font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+  color:#18212f;background:#f4f6f8;
+  --borda:#e2e8f0;--cinza:#64748b;--azul:#1e40af;
+}
+*{box-sizing:border-box}
+body{margin:0;padding:24px}
+main{max-width:1100px;margin:auto}
+h1{margin:0 0 4px}
+.muted{color:var(--cinza)}
+
+/* Resumo */
+.cards{display:flex;gap:12px;flex-wrap:wrap;margin:20px 0}
+.card{background:#fff;padding:16px;border-radius:12px;min-width:140px;box-shadow:0 1px 5px #0001}
+.card b{font-size:25px;display:block;margin-top:6px}
+
+/* Filtros */
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0;align-items:center}
+input,select,button{padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font:inherit}
+input[type=search]{flex:1;min-width:200px}
+button{cursor:pointer}
+button:hover{background:#f1f5f9}
+.check{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--cinza)}
+.check input{padding:0}
+
+/* Tabela */
+.section{background:#fff;border-radius:12px;padding:16px;overflow:auto}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:11px;border-bottom:1px solid var(--borda)}
+th{background:#e9eef4;white-space:nowrap}
+th button{all:unset;cursor:pointer;font-weight:bold;display:flex;gap:6px;align-items:center}
+th button:focus-visible{outline:2px solid var(--azul);outline-offset:2px}
+th .seta{font-size:11px;color:var(--cinza)}
+tr.revisar td{background:#fffbeb}
+.vazio{text-align:center;color:var(--cinza);padding:28px}
+
+/* Etiquetas */
+.tag{padding:4px 8px;border-radius:20px;font-size:12px;font-weight:bold;white-space:nowrap}
+.dengue{background:#fee2e2;color:#991b1b}
+.chik{background:#dbeafe;color:#1e40af}
+.review{background:#fef3c7;color:#92400e}
+
+@media(max-width:650px){
+  body{padding:12px}
+  th,td{padding:8px;font-size:13px}
+}

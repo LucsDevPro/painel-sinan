@@ -3,8 +3,9 @@ from datetime import datetime, date
 import json, re, hashlib, unicodedata
 
 import fitz
+import numpy as np
 import pytesseract
-from PIL import Image, ImageEnhance, ImageFilter
+from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 
 BASE = Path(__file__).parent
 ENTRADA = BASE / "entrada"
@@ -13,27 +14,39 @@ SITE = BASE / "site"
 JSON_OUT = SITE / "notificacoes.json"
 CSV_OUT = SITE / "notificacoes.csv"
 
-# Coordenadas normalizadas (0 a 1) aproximadas do modelo SINAN enviado.
+# Coordenadas normalizadas (0 a 1) do modelo SINAN enviado (ficha de 14/03/2016).
 # Se o formulário mudar, ajuste estas regiões e teste com novos PDFs.
+
+# Campos de texto livre.
 CAMPOS = {
-    "nome":       (0.050, 0.285, 0.635, 0.310),
+    "nome":       (0.055, 0.277, 0.740, 0.298),
     "bairro":     (0.050, 0.463, 0.202, 0.480),
     "logradouro": (0.205, 0.463, 0.725, 0.480),
-    "numero":     (0.050, 0.490, 0.202, 0.510),
-    "agravo":     (0.610, 0.182, 0.640, 0.202),
-    "data":       (0.670, 0.190, 0.975, 0.210),
 }
+
+# Campos preenchidos em caixinhas (uma letra/dígito por célula). As linhas das
+# caixas são apagadas antes do OCR, senão confundem a leitura.
+CAMPOS_CAIXAS = {
+    "numero": (0.0585, 0.4955, 0.150, 0.5095),
+    "data":   (0.7775, 0.1835, 0.945, 0.2025),
+}
+
+# Caixa única do campo 2 (1 = dengue, 2 = chikungunya), só o dígito.
+CAMPO_AGRAVO = (0.6135, 0.1865, 0.6235, 0.1925)
 
 def normalizar(s):
     s = unicodedata.normalize("NFKD", s or "")
     s = "".join(c for c in s if not unicodedata.combining(c))
     return re.sub(r"\s+", " ", s).strip()
 
-def ocr_crop(img, coords, whitelist=None):
+def recortar(img, coords):
     w, h = img.size
     x1, y1, x2, y2 = coords
-    crop = img.crop((int(x1*w), int(y1*h), int(x2*w), int(y2*h)))
-    crop = crop.resize((max(1, crop.width*4), max(1, crop.height*4)))
+    return img.crop((int(x1*w), int(y1*h), int(x2*w), int(y2*h)))
+
+def ocr_crop(img, coords, whitelist=None):
+    crop = recortar(img, coords)
+    crop = crop.resize((max(1, crop.width*2), max(1, crop.height*2)))
     crop = ImageEnhance.Contrast(crop.convert("L")).enhance(2.2)
     crop = crop.filter(ImageFilter.SHARPEN)
     config = "--psm 7"
@@ -41,11 +54,35 @@ def ocr_crop(img, coords, whitelist=None):
         config += f" -c tessedit_char_whitelist={whitelist}"
     return pytesseract.image_to_string(crop, lang="por", config=config).strip()
 
+def apagar_linhas(crop, fracao=0.55, margem=2):
+    # Remove traços verticais/horizontais longos (bordas das caixinhas).
+    a = np.array(crop.convert("L")) < 140
+    altura, largura = a.shape
+    for c in np.where(a.sum(axis=0) > fracao*altura)[0]:
+        a[:, max(0, c-margem):c+margem+1] = False
+    for r in np.where(a.sum(axis=1) > fracao*largura)[0]:
+        a[max(0, r-margem):r+margem+1, :] = False
+    return Image.fromarray(np.where(a, 0, 255).astype("uint8"))
+
+def ocr_caixas(img, coords, whitelist):
+    crop = apagar_linhas(recortar(img, coords))
+    crop = crop.resize((crop.width*3, crop.height*3), Image.LANCZOS)
+    crop = ImageOps.expand(crop, border=40, fill=255)
+    config = f"--psm 7 -c tessedit_char_whitelist={whitelist}"
+    return pytesseract.image_to_string(crop, lang="por", config=config).strip()
+
+def ocr_digito(img, coords, whitelist="12"):
+    crop = recortar(img, coords).convert("L")
+    crop = crop.resize((crop.width*4, crop.height*4), Image.LANCZOS)
+    crop = ImageOps.expand(ImageEnhance.Contrast(crop).enhance(2.0), border=40, fill=255)
+    config = f"--psm 10 -c tessedit_char_whitelist={whitelist}"
+    return pytesseract.image_to_string(crop, lang="por", config=config).strip()
+
 def renderizar(pdf_path):
     doc = fitz.open(pdf_path)
     # A ficha SINAN de investigação usa a primeira página para os campos de interesse.
     page = doc[0]
-    pix = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
+    pix = page.get_pixmap(matrix=fitz.Matrix(3, 3), alpha=False)
     img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
     texto = pytesseract.image_to_string(img, lang="por", config="--psm 6")
     doc.close()
@@ -63,17 +100,30 @@ def abreviar_nome(nome):
         return partes[0].title()
     return partes[0].title() + " " + " ".join(p[0].upper() + "." for p in partes[1:])
 
+def data_valida(d):
+    # Descarta leituras impossíveis (ex.: ano 2086 por erro de OCR).
+    return 2000 <= d.year <= date.today().year + 1
+
 def extrair_data(texto, crop_data):
-    # Primeiro tenta reconhecer a data no recorte do campo 3.
-    candidatos = [crop_data, texto]
-    for origem in candidatos:
-        origem = origem.replace("|", "/").replace(" ", "")
-        m = re.search(r"(?<!\d)(\d{2})[/.-](\d{2})[/.-](20\d{2})(?!\d)", origem)
-        if m:
-            try:
-                return datetime.strptime("/".join(m.groups()), "%d/%m/%Y").date().isoformat()
-            except ValueError:
-                pass
+    # 1) Recorte do campo 3 (caixinhas): 8 dígitos seguidos, ddmmaaaa.
+    digitos = re.sub(r"\D", "", crop_data or "")
+    if len(digitos) == 8:
+        try:
+            d = datetime.strptime(digitos, "%d%m%Y").date()
+            if data_valida(d):
+                return d.isoformat()
+        except ValueError:
+            pass
+    # 2) Texto da página inteira, com separadores.
+    origem = (texto or "").replace("|", "/").replace(" ", "")
+    m = re.search(r"(?<!\d)(\d{2})[/.-](\d{2})[/.-](20\d{2})(?!\d)", origem)
+    if m:
+        try:
+            d = datetime.strptime("/".join(m.groups()), "%d/%m/%Y").date()
+            if data_valida(d):
+                return d.isoformat()
+        except ValueError:
+            pass
     return ""
 
 def semana_epi(data_iso):
@@ -105,9 +155,11 @@ def processar_pdf(pdf_path):
     nome = limpar_campo(valores["nome"])
     bairro = limpar_campo(valores["bairro"])
     logradouro = limpar_campo(valores["logradouro"])
-    numero = limpar_campo(valores["numero"])
-    data_iso = extrair_data(texto, valores["data"])
-    agravo = classificar_agravo(valores["agravo"])
+    numero = limpar_campo(ocr_caixas(img, CAMPOS_CAIXAS["numero"], "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
+    if numero.upper() in ("SN", "S N"):
+        numero = "S/N"
+    data_iso = extrair_data(texto, ocr_caixas(img, CAMPOS_CAIXAS["data"], "0123456789"))
+    agravo = classificar_agravo(ocr_digito(img, CAMPO_AGRAVO))
     semana = semana_epi(data_iso)
 
     endereco = " ".join(p for p in [logradouro, numero, bairro] if p)
