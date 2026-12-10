@@ -6,7 +6,7 @@ Este projeto lê PDFs digitalizados do formulário SINAN de investigação de de
 
 - `entrada/`: coloque os PDFs aqui.
 - `processar.py`: OCR e extração.
-- `site/index.html`: painel web.
+- `site/index.html`, `site/style.css`, `site/app.js`: painel web (estrutura, estilo e lógica separados). A tabela tem ordenação por coluna e filtros por semana, doença, bairro, busca e "só para revisar".
 - `site/notificacoes.json`: dados usados pelo painel (gerado).
 - `site/notificacoes.csv`: planilha (gerada).
 - `.github/workflows/processar.yml`: executa ao adicionar PDFs e disponibiliza os resultados como artefato da execução.
@@ -19,6 +19,10 @@ Este projeto lê PDFs digitalizados do formulário SINAN de investigação de de
 4. Copie os PDFs para `entrada/`.
 5. Execute `python processar.py`.
 6. Abra `site/index.html` em um servidor local (por exemplo: `python -m http.server 8000 --directory site`).
+
+## Calibração da leitura
+
+As regiões lidas ficam no início de `processar.py` (`CAMPOS`, `CAMPOS_CAIXAS`, `CAMPO_AGRAVO`), em coordenadas de 0 a 1 da página. Foram calibradas com a ficha de investigação de dengue/chikungunya (SVS, 14/03/2016) em PDF digital. Campos em caixinhas (número, data) têm as linhas das caixas apagadas antes do OCR. Se a digitalização sair deslocada ou o modelo da ficha mudar, ajuste essas coordenadas.
 
 ## Importante: validar antes de usar
 
