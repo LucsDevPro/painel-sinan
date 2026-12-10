@@ -1,0 +1,31 @@
+# Painel SINAN — protótipo inicial
+
+Este projeto lê PDFs digitalizados do formulário SINAN de investigação de dengue e chikungunya, tenta extrair nome, bairro, logradouro, número, agravo e data da notificação, e monta uma tabela HTML com filtros e cópia.
+
+## Estrutura
+
+- `entrada/`: coloque os PDFs aqui.
+- `processar.py`: OCR e extração.
+- `site/index.html`: painel web.
+- `site/notificacoes.json`: dados usados pelo painel (gerado).
+- `site/notificacoes.csv`: planilha (gerada).
+- `.github/workflows/processar.yml`: executa ao adicionar PDFs e disponibiliza os resultados como artefato da execução.
+
+## Testar no computador
+
+1. Instale Python 3.12 ou superior.
+2. Instale Tesseract OCR e o pacote de idioma português (`por`).
+3. Execute `pip install -r requirements.txt`.
+4. Copie os PDFs para `entrada/`.
+5. Execute `python processar.py`.
+6. Abra `site/index.html` em um servidor local (por exemplo: `python -m http.server 8000 --directory site`).
+
+## Importante: validar antes de usar
+
+Este é um protótipo de OCR baseado no modelo de ficha enviado. O posicionamento dos campos pode variar entre digitalizações. O OCR pode errar letras, números, datas e caixas marcadas. Todo registro com `revisar=true` deve ser conferido manualmente. Faça testes com vários PDFs antes de utilizar os dados em atividades de campo.
+
+A semana epidemiológica está calculada com calendário que inicia no domingo; confirme a regra oficial adotada pela vigilância municipal e ajuste `semana_epi()` se necessário.
+
+## Privacidade
+
+As notificações contêm dados pessoais sensíveis de saúde. Não publique os PDFs, `notificacoes.json`, CSV ou o painel com dados identificáveis em GitHub Pages público. Repositório privado, por si só, não garante que um site publicado pelo Pages tenha autenticação. Antes de publicar, proteja o acesso com uma camada de autenticação apropriada (por exemplo, Cloudflare Access) e avalie as regras institucionais/LGPD. O workflow deste protótipo não publica o site; apenas gera os arquivos como artefato privado da execução do GitHub Actions.

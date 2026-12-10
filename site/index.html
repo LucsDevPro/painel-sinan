@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel de notificações SINAN</title>
+<style>
+:root{font-family:Arial,sans-serif;color:#18212f;background:#f4f6f8}
+body{margin:0;padding:24px}main{max-width:1100px;margin:auto}
+h1{margin-bottom:4px}.muted{color:#64748b}
+.cards{display:flex;gap:12px;flex-wrap:wrap;margin:20px 0}
+.card{background:white;padding:16px;border-radius:12px;min-width:140px;box-shadow:0 1px 5px #0001}
+.card b{font-size:25px;display:block;margin-top:6px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+input,select,button{padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:white}
+button{cursor:pointer}table{width:100%;border-collapse:collapse;background:white}
+th,td{text-align:left;padding:11px;border-bottom:1px solid #e2e8f0}
+th{background:#e9eef4} .tag{padding:4px 8px;border-radius:20px;font-size:12px;font-weight:bold}
+.dengue{background:#fee2e2;color:#991b1b}.chik{background:#dbeafe;color:#1e40af}
+.review{background:#fef3c7;color:#92400e}
+.section{margin-top:24px;background:white;border-radius:12px;padding:16px;overflow:auto}
+@media(max-width:650px){body{padding:12px}th,td{padding:8px;font-size:13px}}
+</style>
+</head>
+<body><main>
+<h1>Monitoramento de notificações</h1>
+<div class="muted">SINAN — Dengue e Chikungunya</div>
+<div class="cards">
+ <div class="card">Registros<b id="total">0</b></div>
+ <div class="card">Dengue<b id="dengue">0</b></div>
+ <div class="card">Chikungunya<b id="chik">0</b></div>
+ <div class="card">Para revisar<b id="revisar">0</b></div>
+</div>
+<div class="toolbar">
+ <select id="semana"><option value="">Todas as semanas</option></select>
+ <select id="doenca"><option value="">Todas as doenças</option><option>Dengue</option><option>Chikungunya</option><option>REVISAR</option></select>
+ <input id="busca" placeholder="Buscar nome, rua ou bairro">
+ <button id="copiar">Copiar tabela filtrada</button>
+ <button id="csv">Baixar CSV</button>
+</div>
+<div class="section">
+<table><thead><tr><th>Paciente</th><th>Bairro</th><th>Logradouro</th><th>Nº</th><th>Doença</th><th>Data</th><th>Semana</th></tr></thead>
+<tbody id="linhas"></tbody></table>
+<p class="muted" id="status"></p>
+</div>
+</main>
+<script>
+let dados=[];
+const $=id=>document.getElementById(id);
+function semanaLabel(r){return r.semana_epi ? `SE ${r.semana_epi}/${r.ano_epi}` : "Sem semana";}
+function filtrados(){
+ const s=$("semana").value, d=$("doenca").value, q=$("busca").value.toLowerCase();
+ return dados.filter(r=>(!s||semanaLabel(r)===s)&&(!d||r.doenca===d)&&
+  [r.nome_exibicao,r.bairro,r.logradouro,r.numero].join(" ").toLowerCase().includes(q));
+}
+function render(){
+ const arr=filtrados(); $("linhas").innerHTML="";
+ arr.forEach(r=>{
+  const tr=document.createElement("tr");
+  const vals=[r.nome_exibicao,r.bairro,r.logradouro,r.numero,r.doenca,r.data_notificacao,semanaLabel(r)];
+  vals.forEach((v,i)=>{const td=document.createElement("td");td.textContent=v||"—";
+   if(i===4){const span=document.createElement("span");span.className="tag "+(v==="Dengue"?"dengue":v==="Chikungunya"?"chik":"review");span.textContent=v;td.textContent="";td.append(span)}
+   tr.append(td)});
+  $("linhas").append(tr);
+ });
+ $("status").textContent=`Exibindo ${arr.length} de ${dados.length} registros.`;
+}
+async function iniciar(){
+ try{
+  const res=await fetch("notificacoes.json"); dados=await res.json();
+  $("total").textContent=dados.length;
+  $("dengue").textContent=dados.filter(r=>r.doenca==="Dengue").length;
+  $("chik").textContent=dados.filter(r=>r.doenca==="Chikungunya").length;
+  $("revisar").textContent=dados.filter(r=>r.revisar).length;
+  [...new Set(dados.map(semanaLabel))].filter(x=>x!=="Sem semana").sort().forEach(s=>{
+   const o=document.createElement("option");o.value=s;o.textContent=s;$("semana").append(o);
+  });
+  render();
+ }catch(e){$("status").textContent="Ainda não há notificações processadas. Adicione PDFs à pasta entrada e execute o processamento."}
+}
+["semana","doenca","busca"].forEach(id=>$(id).addEventListener("input",render));
+$("copiar").onclick=async()=>{
+ const arr=filtrados();
+ const linhas=[["Paciente","Bairro","Logradouro","Número","Doença","Data","Semana"].join("\t"),
+ ...arr.map(r=>[r.nome_exibicao,r.bairro,r.logradouro,r.numero,r.doenca,r.data_notificacao,semanaLabel(r)].join("\t"))];
+ await navigator.clipboard.writeText(linhas.join("\n")); $("status").textContent="Tabela copiada.";
+};
+$("csv").onclick=()=>{
+ const arr=filtrados(), cols=["nome_exibicao","bairro","logradouro","numero","doenca","data_notificacao","ano_epi","semana_epi"];
+ const csv=[cols.join(";"),...arr.map(r=>cols.map(c=>`"${String(r[c]??"").replaceAll('"','""')}"`).join(";"))].join("\n");
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="notificacoes.csv";a.click();URL.revokeObjectURL(a.href);
+};
+iniciar();
+</script></body></html>

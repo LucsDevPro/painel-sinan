@@ -1,0 +1,32 @@
+name: Processar notificacoes SINAN
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "entrada/**"
+      - "processar.py"
+      - "requirements.txt"
+permissions:
+  contents: read
+jobs:
+  processar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Tesseract e idioma portugues
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-por
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+      - name: Processar PDFs
+        run: python processar.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resultado-notificacoes
+          path: |
+            site/notificacoes.json
+            site/notificacoes.csv
