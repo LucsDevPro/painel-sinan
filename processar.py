@@ -101,6 +101,11 @@ def limpar_campo(valor):
     valor = re.sub(r"[\[\]|_]+", " ", valor or "")
     return re.sub(r"\s+", " ", valor).strip(" :-")
 
+def nome_do_arquivo(nome_arquivo):
+    # Padrão do Drive: DENGUE_CHIKUNGUNYA_NOME_DO_PACIENTE_AAAA-MM-DD.pdf
+    m = re.match(r"^DENGUE_CHIKUNGUNYA_(.+?)_\d{4}-\d{2}-\d{2}\.pdf$", nome_arquivo, re.I)
+    return m.group(1).replace("_", " ").strip() if m else ""
+
 def limitar_palavras(texto, maximo=3):
     return " ".join((texto or "").split()[:maximo])
 
@@ -149,8 +154,26 @@ def extrair_nascimento(crop):
             pass
     return None
 
+# Grupos do campo 9 (dia, mês, ano): lidos separados para não pegar os traços
+# duplos entre eles, que o OCR confunde com o dígito "1".
+GRUPOS_NASCIMENTO = [
+    (0.745, 0.2807, 0.779, 0.2934, 2),
+    (0.788, 0.2807, 0.822, 0.2934, 2),
+    (0.831, 0.2807, 0.902, 0.2934, 4),
+]
+
 def ler_nascimento(img):
-    # Tenta várias intensidades de remoção das bordas até sair uma data válida.
+    # 1) Por grupo (dd, mm, aaaa), cada um com o número exato de dígitos.
+    for fracao in (0.55, 0.8, None):
+        partes = []
+        for x1, y1, x2, y2, n in GRUPOS_NASCIMENTO:
+            dig = re.sub(r"\D", "", ocr_caixas(img, (x1, y1, x2, y2), "0123456789", fracao))
+            partes.append(dig if len(dig) == n else "")
+        if all(partes):
+            d = extrair_nascimento("".join(partes))
+            if d:
+                return d
+    # 2) Campo inteiro, com várias intensidades de remoção das bordas.
     for fracao in (0.55, 0.8, None):
         d = extrair_nascimento(ocr_caixas(img, CAMPOS_CAIXAS["nascimento"], "0123456789", fracao))
         if d:
@@ -212,7 +235,8 @@ def id_registro(nome, data_iso, endereco, arquivo):
 def processar_pdf(pdf_path):
     img, texto = renderizar(pdf_path)
     valores = {k: ocr_crop(img, v) for k, v in CAMPOS.items()}
-    nome = limpar_campo(valores["nome"])
+    # O nome do arquivo é mais confiável que o OCR; sem o padrão, usa o OCR.
+    nome = nome_do_arquivo(pdf_path.name) or limpar_campo(valores["nome"])
     bairro = limitar_palavras(limpar_campo(valores["bairro"]), 3)
     logradouro = limpar_campo(valores["logradouro"])
     numero = limpar_campo(ocr_caixas(img, CAMPOS_CAIXAS["numero"], "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
