@@ -34,6 +34,70 @@ function salvarBloqueios() {
   try { localStorage.setItem(CHAVE_BLOQ, JSON.stringify(bloqueios)); }
   catch (e) { $("status").textContent = "Não foi possível salvar os bloqueios neste navegador."; }
 }
+// ---- Sincronização com a planilha do Google (opcional; veja config.js) ----
+const API = window.BLOQUEIO_API || {};
+const CHAVE_FILA = "painel_sinan_fila_v1";
+let fila = [];
+try { fila = JSON.parse(localStorage.getItem(CHAVE_FILA) || "[]"); } catch (e) { fila = []; }
+const salvarFila = () => { try { localStorage.setItem(CHAVE_FILA, JSON.stringify(fila)); } catch (e) {} };
+
+function avisoSync(texto) { const el = $("sync"); if (el) el.textContent = texto; }
+
+async function postar(corpo) {
+  // text/plain evita a verificação prévia (CORS) que o Apps Script não responde.
+  const res = await fetch(API.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ chave: API.chave, ...corpo }) });
+  const j = await res.json();
+  if (!j.ok) throw new Error(j.erro || "erro");
+}
+
+async function enviarFila() {
+  if (!API.url) return;
+  let falhou = false;
+  for (const id of [...fila]) {
+    const r = dados.find(x => x.id === id);
+    const b = bloqueios[id] || {};
+    try {
+      await postar({ id, paciente: r ? r.nome_exibicao : "", semana: r ? semanaLabel(r) : "", unidade: r ? r.unidade : "",
+        status: b.status || "", motivo: b.motivo || "", outro: b.outro || "", data: b.data || "" });
+      fila = fila.filter(x => x !== id); salvarFila();
+    } catch (e) { falhou = true; break; }
+  }
+  avisoSync(falhou
+    ? "Sem conexão com a planilha. As marcações estão salvas neste aparelho e serão enviadas depois."
+    : "Bloqueios salvos na planilha.");
+}
+
+function gravarBloqueio(r, valor) {
+  if (valor) bloqueios[r.id] = valor; else delete bloqueios[r.id]; // sem valor = volta a "pendente"
+  salvarBloqueios();
+  if (API.url) {
+    if (!fila.includes(r.id)) fila.push(r.id);
+    salvarFila();
+    avisoSync("Salvando na planilha…");
+    enviarFila();
+  }
+  render();
+}
+
+async function carregarBloqueios() {
+  if (!API.url) { avisoSync("Bloqueios salvos só neste navegador."); return; }
+  avisoSync("Carregando bloqueios da planilha…");
+  try {
+    const res = await fetch(API.url);
+    const remoto = await res.json();
+    const local = bloqueios;
+    bloqueios = remoto;
+    fila.forEach(id => { if (local[id]) bloqueios[id] = local[id]; else delete bloqueios[id]; }); // o que ainda não foi enviado vale mais
+    salvarBloqueios();
+    render();
+    await enviarFila();
+  } catch (e) {
+    avisoSync("Não foi possível ler a planilha. Mostrando os bloqueios salvos neste aparelho.");
+  }
+}
+window.addEventListener("online", () => enviarFila());
+
 const estadoBloq = r => (bloqueios[r.id] && bloqueios[r.id].status) || "pendente";
 function textoBloq(r) {
   const b = bloqueios[r.id] || {};
@@ -111,10 +175,8 @@ function controleBloqueio(r) {
     if (ligado) btn.className = "on-" + estado;
     btn.setAttribute("aria-pressed", ligado);
     btn.onclick = () => {
-      if (ligado) delete bloqueios[r.id];                       // clicar de novo volta a "pendente"
-      else bloqueios[r.id] = estado === "feito" ? { status: "feito", data: hojeISO() } : { status: "nao", motivo: "" };
-      salvarBloqueios();
-      render();
+      // clicar de novo no botão ativo volta a "pendente"
+      gravarBloqueio(r, ligado ? null : (estado === "feito" ? { status: "feito", data: hojeISO() } : { status: "nao", motivo: "" }));
     };
     grupo.append(btn);
   });
@@ -126,14 +188,14 @@ function controleBloqueio(r) {
     sel.append(new Option("Escolha o motivo", ""));
     MOTIVOS.forEach(m => sel.append(new Option(m, m)));
     sel.value = b.motivo || "";
-    sel.onchange = () => { bloqueios[r.id] = { status: "nao", motivo: sel.value, outro: "" }; salvarBloqueios(); render(); };
+    sel.onchange = () => gravarBloqueio(r, { status: "nao", motivo: sel.value, outro: "" });
     wrap.append(sel);
     if (b.motivo === "Outro") {
       const txt = document.createElement("input");
       txt.type = "text"; txt.maxLength = 60; txt.placeholder = "Qual motivo?";
       txt.setAttribute("aria-label", "Descreva o motivo");
       txt.value = b.outro || "";
-      txt.onchange = () => { bloqueios[r.id].outro = txt.value.trim(); salvarBloqueios(); render(); };
+      txt.onchange = () => gravarBloqueio(r, { ...bloqueios[r.id], outro: txt.value.trim() });
       wrap.append(txt);
     }
     if (!b.motivo) { const p = document.createElement("span"); p.className = "bloq-pend"; p.textContent = "Falta informar o motivo"; wrap.append(p); }
@@ -363,6 +425,7 @@ async function iniciar() {
     subtitulo();
     preencherFiltros();
     render();
+    carregarBloqueios();
   } catch (e) {
     $("status").textContent = "Ainda não há notificações processadas. Adicione PDFs à pasta entrada e execute o processamento.";
   }
