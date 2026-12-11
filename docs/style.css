@@ -12,16 +12,6 @@
   --titulo:"Outfit","Nunito Sans",system-ui,sans-serif;
   --texto:"Nunito Sans",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
 }
-@media (prefers-color-scheme: dark){
-  :root{
-    --papel:#0a1430; --card:#101d44; --gelo:#14244f; --linha:#24366f;
-    --tinta:#e8eefb; --suave:#9db0d8;
-    --dengue:#ff6b86; --dengue-bg:#3a1830;
-    --chik:#6cb8ec;   --chik-bg:#12305a;
-    --conferir:#ffd45c; --conferir-bg:#3b3410;
-    --sombra:0 1px 2px rgba(0,0,0,.3), 0 8px 24px -12px rgba(0,0,0,.6);
-  }
-}
 
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -94,7 +84,6 @@ h1,h2{font-family:var(--titulo);margin:0}
 .col .e{font-size:12px;color:var(--suave);white-space:nowrap}
 .col.ativo .e{color:var(--tinta);font-weight:700}
 .col.ativo .pilha{outline:3px solid var(--navy);outline-offset:2px}
-@media (prefers-color-scheme: dark){ .col.ativo .pilha{outline-color:var(--ceu)} }
 
 .barras-h{display:flex;flex-direction:column;gap:8px}
 .lin{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:4px 6px;border-radius:8px}
@@ -138,7 +127,6 @@ button:focus-visible{outline:3px solid var(--ceu);outline-offset:2px}
 .sec:hover{border-color:var(--ceu);background:var(--gelo)}
 .wpp{background:var(--verde);color:#fff}
 .wpp:hover{background:#188a3c;box-shadow:0 6px 16px -6px rgba(31,169,75,.8)}
-@media (prefers-color-scheme: dark){ .prim{background:var(--azul)} .prim:hover{background:var(--ceu)} }
 
 /* ---------- Resumo para WhatsApp ---------- */
 .resumo{margin-bottom:14px;border-left:6px solid var(--verde)}
@@ -155,7 +143,7 @@ thead th{position:sticky;top:0;z-index:1;background:var(--gelo);white-space:nowr
 th button{all:unset;cursor:pointer;display:flex;gap:6px;align-items:center;font:700 14px var(--titulo);color:var(--navy)}
 th button:hover{color:var(--azul)}
 th button:focus-visible{outline:3px solid var(--ceu);outline-offset:2px;border-radius:4px}
-@media (prefers-color-scheme: dark){ th button{color:var(--tinta)} th button:hover{color:var(--ceu)} }
+
 th .seta{font-size:11px;color:var(--azul)}
 tbody tr{transition:background .12s, box-shadow .12s}
 tbody tr:hover{background:var(--gelo);box-shadow:inset 4px 0 0 var(--teal)}
