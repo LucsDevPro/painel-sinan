@@ -35,3 +35,13 @@ A semana epidemiológica está calculada com calendário que inicia no domingo; 
 ## Privacidade
 
 As notificações contêm dados pessoais sensíveis de saúde. Não publique os PDFs, `notificacoes.json`, CSV ou o painel com dados identificáveis em GitHub Pages público. Repositório privado, por si só, não garante que um site publicado pelo Pages tenha autenticação. Antes de publicar, proteja o acesso com uma camada de autenticação apropriada (por exemplo, Cloudflare Access) e avalie as regras institucionais/LGPD. O workflow deste protótipo não publica o site; apenas gera os arquivos como artefato privado da execução do GitHub Actions.
+
+## Atualização automática pelo Drive
+
+Os PDFs ficam só na pasta do Google Drive. O workflow `Atualizar painel a partir do Drive` roda todo dia ao meio-dia (horário de Manaus), baixa os PDFs, extrai os campos e atualiza `docs/notificacoes.json`. Também dá para rodar na hora em **Actions → Atualizar painel a partir do Drive → Run workflow**.
+
+Configuração única:
+1. No Google Cloud, crie um projeto, ative a **Google Drive API** e crie uma **conta de serviço**; gere uma chave JSON.
+2. No Drive, compartilhe a pasta com o e-mail da conta de serviço (permissão de leitor).
+3. No GitHub: **Settings → Secrets and variables → Actions → New repository secret**, nome `GDRIVE_SA_KEY`, valor = o conteúdo do JSON.
+4. Se trocar a pasta, atualize `GDRIVE_FOLDER_ID` no workflow.

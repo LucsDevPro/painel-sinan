@@ -1,15 +1,16 @@
-name: Processar notificacoes SINAN
+name: Atualizar painel a partir do Drive
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - "entrada/**"
-      - "processar.py"
-      - "requirements.txt"
+  schedule:
+    # 16:00 UTC = 12:00 no horário de Manaus (UTC-4), todos os dias.
+    - cron: "0 16 * * *"
 permissions:
-  contents: read
+  contents: write
+concurrency:
+  group: atualizar-painel
+  cancel-in-progress: false
 jobs:
-  processar:
+  atualizar:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,12 +22,22 @@ jobs:
         with:
           python-version: "3.12"
       - name: Instalar dependencias
-        run: pip install -r requirements.txt
+        run: pip install -r requirements.txt -r requirements-drive.txt
+      - name: Baixar PDFs do Drive
+        env:
+          GDRIVE_SA_KEY: ${{ secrets.GDRIVE_SA_KEY }}
+          GDRIVE_FOLDER_ID: 1eeG-cLa5TAhdFvvdlo-E4Qj4U2921glO
+        run: python drive_sync.py
       - name: Processar PDFs
         run: python processar.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: resultado-notificacoes
-          path: |
-            docs/notificacoes.json
-            docs/notificacoes.csv
+      - name: Publicar dados atualizados
+        run: |
+          git config user.name "painel-sinan-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/notificacoes.json
+          if git diff --cached --quiet; then
+            echo "Sem mudanças."
+          else
+            git commit -m "Atualiza notificações a partir do Drive"
+            git push
+          fi
