@@ -17,6 +17,7 @@ const COLUNAS = [
   { id: "numero",   titulo: "Nº",         texto: r => r.numero,               ordem: r => r.numero || "" },
   { id: "faixa",    titulo: "Faixa etária", texto: r => r.faixa_etaria,       ordem: r => ORDEM_FAIXAS.indexOf(r.faixa_etaria) },
   { id: "doenca",   titulo: "Doença",     texto: r => r.doenca,               ordem: r => r.doenca || "" },
+  { id: "unidade",  titulo: "Unidade de saúde", texto: r => r.unidade,      ordem: r => r.unidade || "" },
   { id: "data",     titulo: "Data",       texto: r => dataBR(r.data_notificacao), ordem: r => r.data_notificacao || "" },
   { id: "semana",   titulo: "Semana",     texto: semanaLabel,                 ordem: semanaChave },
 ];
@@ -25,7 +26,7 @@ let dados = [];
 let ordenacao = { col: "data", dir: -1 }; // mais recentes primeiro
 
 function filtrados() {
-  const s = $("semana").value, d = $("doenca").value, b = $("bairro").value, f = $("faixa").value;
+  const s = $("semana").value, d = $("doenca").value, b = $("bairro").value, f = $("faixa").value, u = $("unidade").value;
   const q = $("busca").value.trim().toLowerCase(), so = $("soRevisar").checked;
   const col = COLUNAS.find(c => c.id === ordenacao.col);
   return dados
@@ -34,8 +35,9 @@ function filtrados() {
       (!d || r.doenca === d) &&
       (!b || r.bairro === b) &&
       (!f || r.faixa_etaria === f) &&
+      (!u || r.unidade === u) &&
       (!so || r.revisar) &&
-      [r.nome_exibicao, r.bairro, r.logradouro, r.numero].join(" ").toLowerCase().includes(q))
+      [r.nome_exibicao, r.bairro, r.logradouro, r.numero, r.unidade].join(" ").toLowerCase().includes(q))
     .sort((a, b2) => {
       const x = col.ordem(a), y = col.ordem(b2);
       const c = typeof x === "number" ? x - y : String(x).localeCompare(String(y), "pt-BR", { numeric: true });
@@ -111,6 +113,9 @@ function preencherFiltros() {
     .sort((a, b) => b[1] - a[1]); // semana mais recente primeiro
   semanas.forEach(([s]) => $("semana").append(new Option(s, s)));
   ORDEM_FAIXAS.forEach(f => $("faixa").append(new Option(f, f)));
+  [...new Set(dados.map(r => r.unidade).filter(Boolean))]
+    .sort((x, y) => x.localeCompare(y, "pt-BR"))
+    .forEach(u => $("unidade").append(new Option(u, u)));
   [...new Set(dados.map(r => r.bairro).filter(Boolean))]
     .sort((a, b) => a.localeCompare(b, "pt-BR"))
     .forEach(b => $("bairro").append(new Option(b, b)));
@@ -137,7 +142,7 @@ async function iniciar() {
   }
 }
 
-["semana", "doenca", "bairro", "faixa", "busca", "soRevisar"].forEach(id => $(id).addEventListener("input", render));
+["semana", "doenca", "bairro", "faixa", "unidade", "busca", "soRevisar"].forEach(id => $(id).addEventListener("input", render));
 
 $("copiar").onclick = async () => {
   const linhas = [
@@ -153,7 +158,7 @@ $("copiar").onclick = async () => {
 };
 
 $("csv").onclick = () => {
-  const campos = ["nome_exibicao", "bairro", "logradouro", "numero", "faixa_etaria", "doenca", "data_notificacao", "ano_epi", "semana_epi"];
+  const campos = ["nome_exibicao", "bairro", "logradouro", "numero", "unidade", "faixa_etaria", "doenca", "data_notificacao", "ano_epi", "semana_epi"];
   const csv = [
     campos.join(";"),
     ...filtrados().map(r => campos.map(c => `"${String(r[c] ?? "").replaceAll('"', '""')}"`).join(";")),
@@ -197,6 +202,7 @@ function montarResumo() {
       `${i + 1}) ${r.nome_exibicao || "Nome não lido"}${r.faixa_etaria ? ", " + r.faixa_etaria : ""}`,
       `${r.doenca === "REVISAR" ? "Doença a conferir" : r.doenca}${r.data_notificacao ? " • " + dataBR(r.data_notificacao) : ""}`,
       `${endereco || "Endereço não lido"}${r.bairro ? " – " + r.bairro : ""}`,
+      `Unidade: ${r.unidade || "não lida"}`,
       ""
     );
   });
@@ -214,7 +220,7 @@ $("resumoBtn").onclick = () => {
   box.hidden = !box.hidden;
   if (!box.hidden) { atualizarResumo(); box.scrollIntoView({ behavior: "smooth" }); }
 };
-["semana", "doenca", "bairro", "faixa", "busca", "soRevisar"].forEach(id =>
+["semana", "doenca", "bairro", "faixa", "unidade", "busca", "soRevisar"].forEach(id =>
   $(id).addEventListener("input", () => { if (!$("resumoBox").hidden) atualizarResumo(); }));
 
 $("enviarWpp").onclick = () => {

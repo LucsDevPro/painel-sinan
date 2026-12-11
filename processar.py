@@ -23,6 +23,7 @@ CAMPOS = {
     # Caixa do bairro vai de ~5,8% a ~23,3% da largura; a do logradouro, de ~24% a ~84%.
     "bairro":     (0.058, 0.463, 0.231, 0.481),
     "logradouro": (0.243, 0.463, 0.835, 0.481),
+    "unidade":    (0.062, 0.2495, 0.605, 0.2610),
 }
 
 # Campos preenchidos em caixinhas (uma letra/dígito por célula). As linhas das
@@ -239,6 +240,7 @@ def processar_pdf(pdf_path):
     nome = nome_do_arquivo(pdf_path.name) or limpar_campo(valores["nome"])
     bairro = limitar_palavras(limpar_campo(valores["bairro"]), 3)
     logradouro = limpar_campo(valores["logradouro"])
+    unidade = limpar_campo(valores["unidade"])
     numero = limpar_campo(ocr_caixas(img, CAMPOS_CAIXAS["numero"], "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
     if numero.upper() in ("SN", "S N"):
         numero = "S/N"
@@ -255,6 +257,7 @@ def processar_pdf(pdf_path):
     if not logradouro: pendencias.append("logradouro")
     if not bairro: pendencias.append("bairro")
     if not data_iso: pendencias.append("data da notificação")
+    if not unidade: pendencias.append("unidade de saúde")
     if agravo == "REVISAR": pendencias.append("dengue/chikungunya")
     if anos is None: pendencias.append("idade")
 
@@ -266,6 +269,7 @@ def processar_pdf(pdf_path):
         "logradouro": logradouro,
         "numero": numero,
         "endereco": endereco,
+        "unidade": unidade,
         "doenca": agravo,
         "faixa_etaria": faixa_etaria(anos),
         "data_notificacao": data_iso,
@@ -296,7 +300,7 @@ def main():
     publicos = [{k: v for k, v in r.items() if k != "arquivo"} for r in registros]
     JSON_OUT.write_text(json.dumps(publicos, ensure_ascii=False, indent=2), encoding="utf-8")
     import csv
-    campos = ["nome_exibicao","bairro","logradouro","numero","faixa_etaria","doenca","data_notificacao","ano_epi","semana_epi","revisar","arquivo"]
+    campos = ["nome_exibicao","bairro","logradouro","numero","unidade","faixa_etaria","doenca","data_notificacao","ano_epi","semana_epi","revisar","arquivo"]
     with CSV_OUT.open("w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=campos)
         writer.writeheader()
