@@ -6,12 +6,16 @@ const semanaLabel = r => r.semana_epi ? `SE ${r.semana_epi}/${r.ano_epi}` : "Sem
 const semanaChave = r => r.semana_epi ? r.ano_epi * 100 + r.semana_epi : 0;
 const dataBR = iso => iso ? iso.split("-").reverse().join("/") : "";
 
+const ORDEM_FAIXAS = ["< 1 ano","1 a 4 anos","5 a 9 anos","10 a 14 anos","15 a 19 anos",
+  "20 a 29 anos","30 a 39 anos","40 a 49 anos","50 a 59 anos","60+ anos"];
+
 // Uma única definição de colunas alimenta cabeçalho, tabela, cópia e CSV.
 const COLUNAS = [
   { id: "paciente", titulo: "Paciente",   texto: r => r.nome_exibicao,        ordem: r => r.nome_exibicao || "" },
   { id: "bairro",   titulo: "Bairro",     texto: r => r.bairro,               ordem: r => r.bairro || "" },
   { id: "rua",      titulo: "Logradouro", texto: r => r.logradouro,           ordem: r => r.logradouro || "" },
   { id: "numero",   titulo: "Nº",         texto: r => r.numero,               ordem: r => r.numero || "" },
+  { id: "faixa",    titulo: "Faixa etária", texto: r => r.faixa_etaria,       ordem: r => ORDEM_FAIXAS.indexOf(r.faixa_etaria) },
   { id: "doenca",   titulo: "Doença",     texto: r => r.doenca,               ordem: r => r.doenca || "" },
   { id: "data",     titulo: "Data",       texto: r => dataBR(r.data_notificacao), ordem: r => r.data_notificacao || "" },
   { id: "semana",   titulo: "Semana",     texto: semanaLabel,                 ordem: semanaChave },
@@ -21,7 +25,7 @@ let dados = [];
 let ordenacao = { col: "data", dir: -1 }; // mais recentes primeiro
 
 function filtrados() {
-  const s = $("semana").value, d = $("doenca").value, b = $("bairro").value;
+  const s = $("semana").value, d = $("doenca").value, b = $("bairro").value, f = $("faixa").value;
   const q = $("busca").value.trim().toLowerCase(), so = $("soRevisar").checked;
   const col = COLUNAS.find(c => c.id === ordenacao.col);
   return dados
@@ -29,6 +33,7 @@ function filtrados() {
       (!s || semanaLabel(r) === s) &&
       (!d || r.doenca === d) &&
       (!b || r.bairro === b) &&
+      (!f || r.faixa_etaria === f) &&
       (!so || r.revisar) &&
       [r.nome_exibicao, r.bairro, r.logradouro, r.numero].join(" ").toLowerCase().includes(q))
     .sort((a, b2) => {
@@ -105,6 +110,7 @@ function preencherFiltros() {
   const semanas = [...new Map(dados.filter(r => r.semana_epi).map(r => [semanaLabel(r), semanaChave(r)]))]
     .sort((a, b) => b[1] - a[1]); // semana mais recente primeiro
   semanas.forEach(([s]) => $("semana").append(new Option(s, s)));
+  ORDEM_FAIXAS.forEach(f => $("faixa").append(new Option(f, f)));
   [...new Set(dados.map(r => r.bairro).filter(Boolean))]
     .sort((a, b) => a.localeCompare(b, "pt-BR"))
     .forEach(b => $("bairro").append(new Option(b, b)));
@@ -131,7 +137,7 @@ async function iniciar() {
   }
 }
 
-["semana", "doenca", "bairro", "busca", "soRevisar"].forEach(id => $(id).addEventListener("input", render));
+["semana", "doenca", "bairro", "faixa", "busca", "soRevisar"].forEach(id => $(id).addEventListener("input", render));
 
 $("copiar").onclick = async () => {
   const linhas = [
@@ -147,7 +153,7 @@ $("copiar").onclick = async () => {
 };
 
 $("csv").onclick = () => {
-  const campos = ["nome_exibicao", "bairro", "logradouro", "numero", "doenca", "data_notificacao", "ano_epi", "semana_epi"];
+  const campos = ["nome_exibicao", "bairro", "logradouro", "numero", "faixa_etaria", "doenca", "data_notificacao", "ano_epi", "semana_epi"];
   const csv = [
     campos.join(";"),
     ...filtrados().map(r => campos.map(c => `"${String(r[c] ?? "").replaceAll('"', '""')}"`).join(";")),
