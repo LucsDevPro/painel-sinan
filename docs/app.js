@@ -25,8 +25,9 @@ const COLUNAS = [
 let dados = [];
 let ordenacao = { col: "data", dir: -1 }; // mais recentes primeiro
 
-function filtrados() {
-  const s = $("semana").value, d = $("doenca").value, b = $("bairro").value, f = $("faixa").value, u = $("unidade").value;
+function filtrados(ignorar = []) {
+  const v = id => ignorar.includes(id) ? "" : $(id).value;
+  const s = v("semana"), d = v("doenca"), b = v("bairro"), f = v("faixa"), u = v("unidade");
   const q = $("busca").value.trim().toLowerCase(), so = $("soRevisar").checked;
   const col = COLUNAS.find(c => c.id === ordenacao.col);
   return dados
@@ -71,8 +72,14 @@ function montarCabecalho() {
 
 function celula(c, r) {
   const td = document.createElement("td");
+  td.dataset.label = c.titulo;
   const v = c.texto(r);
-  if (c.id === "doenca") {
+  if (c.id === "faixa" && v) {
+    const span = document.createElement("span");
+    span.className = "faixa-tag";
+    span.textContent = v;
+    td.append(span);
+  } else if (c.id === "doenca") {
     const span = document.createElement("span");
     span.className = "tag " + (v === "Dengue" ? "dengue" : v === "Chikungunya" ? "chik" : "review");
     span.textContent = v || "REVISAR";
@@ -106,6 +113,8 @@ function render() {
     corpo.append(tr);
   }
   $("status").textContent = `Exibindo ${arr.length} de ${dados.length} registros.`;
+  atualizarCartoes(arr);
+  atualizarGraficos();
 }
 
 function preencherFiltros() {
@@ -121,11 +130,130 @@ function preencherFiltros() {
     .forEach(b => $("bairro").append(new Option(b, b)));
 }
 
-function resumo() {
-  $("total").textContent = dados.length;
-  $("dengue").textContent = dados.filter(r => r.doenca === "Dengue").length;
-  $("chik").textContent = dados.filter(r => r.doenca === "Chikungunya").length;
-  $("revisar").textContent = dados.filter(r => r.revisar).length;
+const reduzMovimento = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function animarNumero(el, alvo) {
+  const de = el._valor ?? 0;
+  el._valor = alvo;
+  if (reduzMovimento || de === alvo) { el.textContent = alvo; return; }
+  const inicio = performance.now(), dur = 650;
+  const passo = agora => {
+    const t = Math.min(1, (agora - inicio) / dur);
+    el.textContent = Math.round(de + (alvo - de) * (1 - Math.pow(1 - t, 3)));
+    if (t < 1 && el._valor === alvo) requestAnimationFrame(passo);
+  };
+  requestAnimationFrame(passo);
+}
+
+function atualizarCartoes(arr) {
+  animarNumero($("total"), arr.length);
+  animarNumero($("dengue"), arr.filter(r => r.doenca === "Dengue").length);
+  animarNumero($("chik"), arr.filter(r => r.doenca === "Chikungunya").length);
+  animarNumero($("revisar"), arr.filter(r => r.revisar).length);
+}
+
+function subtitulo() {
+  const comSemana = dados.filter(r => r.semana_epi);
+  if (!comSemana.length) { $("subtitulo").textContent = "Notificações do SINAN"; return; }
+  const ultima = semanaLabel(comSemana.reduce((a, b) => semanaChave(b) > semanaChave(a) ? b : a));
+  const n = comSemana.filter(r => semanaLabel(r) === ultima).length;
+  $("subtitulo").textContent = `${n} ${n === 1 ? "notificação" : "notificações"} na ${ultima}, a semana mais recente.`;
+}
+
+// ---- Gráficos (cada barra também funciona como filtro) ----
+let primeiraVez = true;
+
+function definirFiltro(id, valor) {
+  const el = $(id);
+  el.value = el.value === valor ? "" : valor; // clicar de novo desfaz
+  el.dispatchEvent(new Event("input"));
+}
+
+function barraH(nome, qtd, max, ativo, aoClicar) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "lin" + (ativo ? " ativo" : "");
+  b.setAttribute("aria-pressed", ativo);
+  b.setAttribute("aria-label", `${nome}: ${qtd} ${qtd === 1 ? "caso" : "casos"}`);
+  b.innerHTML = '<span class="nome"></span><span class="num"></span><span class="trilho"><span class="preench"></span></span>';
+  b.querySelector(".nome").textContent = nome;
+  b.querySelector(".nome").title = nome;
+  b.querySelector(".num").textContent = qtd;
+  b.querySelector(".preench").style.width = (qtd / max * 100) + "%";
+  b.onclick = aoClicar;
+  return b;
+}
+
+function contar(arr, chave) {
+  const m = new Map();
+  arr.forEach(r => { const k = chave(r); if (k) m.set(k, (m.get(k) || 0) + 1); });
+  return m;
+}
+
+function atualizarGraficos() {
+  // Semana: colunas empilhadas por doença, últimas 12 semanas.
+  const gs = $("gSemana"); gs.innerHTML = "";
+  const porSemana = new Map();
+  filtrados(["semana"]).filter(r => r.semana_epi).forEach(r => {
+    const k = semanaLabel(r);
+    const o = porSemana.get(k) || { chave: semanaChave(r), d: 0, c: 0, r: 0 };
+    if (r.doenca === "Dengue") o.d++; else if (r.doenca === "Chikungunya") o.c++; else o.r++;
+    porSemana.set(k, o);
+  });
+  const semanas = [...porSemana].sort((x, y) => x[1].chave - y[1].chave).slice(-12);
+  if (!semanas.length) gs.innerHTML = '<p class="vazio-g">Sem notificações com semana definida.</p>';
+  const maxS = Math.max(1, ...semanas.map(([, o]) => o.d + o.c + o.r));
+  semanas.forEach(([nome, o]) => {
+    const total = o.d + o.c + o.r, ativo = $("semana").value === nome;
+    const col = document.createElement("button");
+    col.type = "button";
+    col.className = "col" + (ativo ? " ativo" : "");
+    col.setAttribute("aria-pressed", ativo);
+    col.setAttribute("aria-label", `${nome}: ${total} ${total === 1 ? "caso" : "casos"}`);
+    const pilha = document.createElement("span");
+    pilha.className = "pilha";
+    pilha.style.height = Math.max(8, total / maxS * 120) + "px";
+    [["d", o.d], ["c", o.c], ["r", o.r]].forEach(([cls, n]) => {
+      if (!n) return;
+      const seg = document.createElement("span");
+      seg.className = "seg " + cls;
+      seg.style.height = (n / total * 100) + "%";
+      pilha.append(seg);
+    });
+    col.innerHTML = '<span class="n"></span>';
+    col.querySelector(".n").textContent = total;
+    col.append(pilha);
+    const e = document.createElement("span");
+    e.className = "e";
+    e.textContent = nome.replace("/", " / ").replace("SE ", "SE ");
+    col.append(e);
+    col.onclick = () => definirFiltro("semana", nome);
+    gs.append(col);
+  });
+
+  // Faixa etária
+  const gf = $("gFaixa"); gf.innerHTML = "";
+  const pf = contar(filtrados(["faixa"]), r => r.faixa_etaria);
+  const faixas = ORDEM_FAIXAS.filter(f => pf.has(f));
+  if (!faixas.length) gf.innerHTML = '<p class="vazio-g">Sem dados de idade.</p>';
+  const maxF = Math.max(1, ...pf.values());
+  faixas.forEach(f => gf.append(barraH(f, pf.get(f), maxF, $("faixa").value === f, () => definirFiltro("faixa", f))));
+
+  // Unidade de saúde (as 6 com mais casos)
+  const gu = $("gUnidade"); gu.innerHTML = "";
+  const pu = contar(filtrados(["unidade"]), r => r.unidade);
+  const unidades = [...pu].sort((x, y) => y[1] - x[1]).slice(0, 6);
+  if (!unidades.length) gu.innerHTML = '<p class="vazio-g">Sem dados de unidade.</p>';
+  const maxU = Math.max(1, ...pu.values());
+  unidades.forEach(([n, q]) => gu.append(barraH(n, q, maxU, $("unidade").value === n, () => definirFiltro("unidade", n))));
+
+  // As barras sobem só na primeira vez; depois mudam sem repetir a animação.
+  const sec = document.querySelector(".graficos");
+  if (primeiraVez) {
+    primeiraVez = false;
+    sec.classList.add("animar");
+    setTimeout(() => sec.classList.remove("animar"), 1400);
+  }
 }
 
 async function iniciar() {
@@ -134,7 +262,7 @@ async function iniciar() {
     const res = await fetch("notificacoes.json");
     if (!res.ok) throw new Error(res.status);
     dados = await res.json();
-    resumo();
+    subtitulo();
     preencherFiltros();
     render();
   } catch (e) {
@@ -143,6 +271,12 @@ async function iniciar() {
 }
 
 ["semana", "doenca", "bairro", "faixa", "unidade", "busca", "soRevisar"].forEach(id => $(id).addEventListener("input", render));
+
+$("limpar").onclick = () => {
+  ["semana", "doenca", "bairro", "faixa", "unidade", "busca"].forEach(id => { $(id).value = ""; });
+  $("soRevisar").checked = false;
+  $("busca").dispatchEvent(new Event("input"));
+};
 
 $("copiar").onclick = async () => {
   const linhas = [

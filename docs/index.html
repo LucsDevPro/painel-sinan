@@ -2,24 +2,58 @@
 <html lang="pt-br">
 <head>
 <meta charset="utf-8">
-<meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
 <title>Painel de notificações SINAN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
-  <h1>Monitoramento de notificações</h1>
-  <div class="muted">SINAN — Dengue e Chikungunya</div>
 
-  <section class="cards" aria-label="Resumo">
-    <div class="card">Registros<b id="total">0</b></div>
-    <div class="card">Dengue<b id="dengue">0</b></div>
-    <div class="card">Chikungunya<b id="chik">0</b></div>
-    <div class="card">Para revisar<b id="revisar">0</b></div>
+<header class="hero">
+  <svg class="hero-arte" viewBox="0 0 520 300" aria-hidden="true" focusable="false">
+    <path class="arco" d="M70 300 A190 190 0 0 1 450 300" />
+    <path class="lente" d="M165 300 A95 95 0 0 1 355 300 Z" />
+    <circle class="anel" cx="260" cy="300" r="140" />
+    <rect class="barra b1" x="352" y="238" width="62" height="16" rx="8" />
+    <rect class="barra b2" x="428" y="238" width="38" height="16" rx="8" />
+  </svg>
+
+  <div class="hero-conteudo">
+    <img id="logo" class="logo" src="logo.png" alt="Prefeitura Municipal de Ponta Porã" hidden
+         onload="this.hidden=false" onerror="this.remove()">
+    <p class="local">Ponta Porã, MS</p>
+    <h1>Dengue e chikungunya</h1>
+    <p class="sub" id="subtitulo">Notificações do SINAN</p>
+  </div>
+</header>
+
+<main>
+  <section class="cards" aria-label="Resumo dos casos">
+    <article class="card c-total"><span class="rotulo">Notificações</span><b id="total">0</b></article>
+    <article class="card c-dengue"><span class="rotulo">Dengue</span><b id="dengue">0</b></article>
+    <article class="card c-chik"><span class="rotulo">Chikungunya</span><b id="chik">0</b></article>
+    <article class="card c-rev"><span class="rotulo">Para conferir</span><b id="revisar">0</b></article>
   </section>
 
-  <section class="toolbar" aria-label="Filtros">
+  <section class="graficos" aria-label="Gráficos">
+    <article class="painel">
+      <h2>Casos por semana</h2>
+      <div class="barras-v" id="gSemana"></div>
+    </article>
+    <article class="painel">
+      <h2>Faixa etária</h2>
+      <div class="barras-h" id="gFaixa"></div>
+    </article>
+    <article class="painel">
+      <h2>Unidade de saúde</h2>
+      <div class="barras-h" id="gUnidade"></div>
+    </article>
+  </section>
+
+  <section class="filtros" aria-label="Filtros">
     <select id="semana" aria-label="Semana epidemiológica"><option value="">Todas as semanas</option></select>
     <select id="doenca" aria-label="Doença">
       <option value="">Todas as doenças</option>
@@ -31,30 +65,39 @@
     <select id="faixa" aria-label="Faixa etária"><option value="">Todas as faixas etárias</option></select>
     <select id="unidade" aria-label="Unidade de saúde"><option value="">Todas as unidades</option></select>
     <input id="busca" type="search" placeholder="Buscar nome, rua ou bairro" aria-label="Buscar">
-    <label class="check"><input id="soRevisar" type="checkbox"> Só para revisar</label>
-    <button id="copiar" type="button">Copiar tabela filtrada</button>
-    <button id="csv" type="button">Baixar CSV</button>
-    <button id="resumoBtn" type="button">Resumo da semana</button>
+    <label class="check"><input id="soRevisar" type="checkbox"> Só para conferir</label>
+    <button id="limpar" type="button" class="sec">Limpar filtros</button>
   </section>
 
-  <section class="section resumo" id="resumoBox" hidden aria-label="Resumo da semana">
+  <div class="acoes">
+    <button id="resumoBtn" type="button" class="prim">Resumo da semana</button>
+    <button id="copiar" type="button" class="sec">Copiar tabela</button>
+    <button id="csv" type="button" class="sec">Baixar CSV</button>
+  </div>
+
+  <section class="painel resumo" id="resumoBox" hidden aria-label="Resumo da semana">
     <h2 id="resumoTitulo">Resumo da semana</h2>
     <textarea id="resumoTexto" rows="14" aria-label="Texto do resumo"></textarea>
     <p class="muted" id="resumoDica">Você pode editar o texto antes de enviar.</p>
-    <div class="toolbar">
+    <div class="acoes">
       <button id="enviarWpp" type="button" class="wpp">Enviar pelo WhatsApp</button>
-      <button id="copiarResumo" type="button">Copiar texto</button>
+      <button id="copiarResumo" type="button" class="sec">Copiar texto</button>
     </div>
   </section>
 
-  <div class="section">
-    <table>
-      <thead><tr id="cabecalho"></tr></thead>
-      <tbody id="linhas"></tbody>
-    </table>
+  <section class="painel tabela-box">
+    <div class="rolagem">
+      <table>
+        <thead><tr id="cabecalho"></tr></thead>
+        <tbody id="linhas"></tbody>
+      </table>
+    </div>
     <p class="muted" id="status" role="status"></p>
-  </div>
+  </section>
+
+  <footer class="rodape">Casos notificados no SINAN. Os nomes aparecem abreviados.</footer>
 </main>
+
 <script src="app.js"></script>
 </body>
 </html>
