@@ -102,6 +102,32 @@ def limpar_campo(valor):
     valor = re.sub(r"[\[\]|_]+", " ", valor or "")
     return re.sub(r"\s+", " ", valor).strip(" :-")
 
+_LIGACAO = {"DE", "DA", "DO", "DAS", "DOS", "E"}
+
+def _titulo(texto):
+    palavras = texto.split()
+    return " ".join(p.lower() if p.upper() in _LIGACAO and i else p.capitalize() for i, p in enumerate(palavras))
+
+def simplificar_unidade(nome):
+    """Abrevia o nome da unidade de saúde: UBS, AMA, USF, ESF. Nome desconhecido fica como está."""
+    base = normalizar(nome or "").upper().strip()
+    if not base:
+        return ""
+    padroes = [
+        (r"^UNIDADE BASICA DE SAUDE\b\s*", "UBS"),
+        (r"^UNIDADE DE SAUDE DA FAMILIA\b\s*", "USF"),
+        (r"^ESTRATEGIA (DE )?SAUDE DA FAMILIA\b\s*", "ESF"),
+        (r"^CENTRO DE ATENDIMENTO (MEDICO )?AMBULATORIAL\b\s*", "AMA"),
+        (r"^AMA\b\s*", "AMA"),
+    ]
+    for regex, sigla in padroes:
+        if re.match(regex, base):
+            resto = re.sub(regex, "", base).strip()
+            resto = re.sub(r"^(AMA|UBS)\b\s*", "", resto).strip()   # "…AMBULATORIAL AMA" vira só "AMA"
+            resto = re.sub(r"^(DE|DA|DO|DAS|DOS)\s+", "", resto)       # "UBS DA VILA X" vira "UBS Vila X"
+            return f"{sigla} {_titulo(resto)}".strip()
+    return " ".join(nome.split())
+
 def nome_do_arquivo(nome_arquivo):
     # Padrão do Drive: DENGUE_CHIKUNGUNYA_NOME_DO_PACIENTE_AAAA-MM-DD.pdf
     m = re.match(r"^DENGUE_CHIKUNGUNYA_(.+?)_\d{4}-\d{2}-\d{2}\.pdf$", nome_arquivo, re.I)
@@ -241,7 +267,7 @@ def processar_pdf(pdf_path):
     nome = nome_do_arquivo(pdf_path.name) or limpar_campo(valores["nome"])
     bairro = limitar_palavras(limpar_campo(valores["bairro"]), 3)
     logradouro = limpar_campo(valores["logradouro"])
-    unidade = limpar_campo(valores["unidade"])
+    unidade = simplificar_unidade(limpar_campo(valores["unidade"]))
     numero = limpar_campo(ocr_caixas(img, CAMPOS_CAIXAS["numero"], "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
     if numero.upper() in ("SN", "S N"):
         numero = "S/N"
