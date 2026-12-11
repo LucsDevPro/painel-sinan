@@ -31,7 +31,11 @@ CAMPOS_CAIXAS = {
     "numero": (0.0585, 0.4955, 0.150, 0.5095),
     "data":   (0.7775, 0.1835, 0.945, 0.2025),
     "nascimento": (0.742, 0.2807, 0.904, 0.2934),
+    "idade":      (0.060, 0.3215, 0.1165, 0.3342),
 }
+
+# Campo 10: unidade da idade (1 hora, 2 dia, 3 mês, 4 ano).
+CAMPO_IDADE_UNIDADE = (0.1344, 0.3017, 0.1484, 0.3116)
 
 # Caixa única do campo 2 (1 = dengue, 2 = chikungunya), só o dígito.
 CAMPO_AGRAVO = (0.6135, 0.1865, 0.6235, 0.1925)
@@ -57,17 +61,20 @@ def ocr_crop(img, coords, whitelist=None):
     return pytesseract.image_to_string(crop, lang="por", config=config).strip()
 
 def apagar_linhas(crop, fracao=0.55, margem=2):
+    # fracao=None mantém a imagem como está (um "1" fino pode ser confundido com borda).
     # Remove traços verticais/horizontais longos (bordas das caixinhas).
     a = np.array(crop.convert("L")) < 140
     altura, largura = a.shape
+    if fracao is None:
+        return Image.fromarray(np.where(a, 0, 255).astype("uint8"))
     for c in np.where(a.sum(axis=0) > fracao*altura)[0]:
         a[:, max(0, c-margem):c+margem+1] = False
     for r in np.where(a.sum(axis=1) > fracao*largura)[0]:
         a[max(0, r-margem):r+margem+1, :] = False
     return Image.fromarray(np.where(a, 0, 255).astype("uint8"))
 
-def ocr_caixas(img, coords, whitelist):
-    crop = apagar_linhas(recortar(img, coords))
+def ocr_caixas(img, coords, whitelist, fracao=0.55):
+    crop = apagar_linhas(recortar(img, coords), fracao)
     crop = crop.resize((crop.width*3, crop.height*3), Image.LANCZOS)
     crop = ImageOps.expand(crop, border=40, fill=255)
     config = f"--psm 7 -c tessedit_char_whitelist={whitelist}"
@@ -93,6 +100,9 @@ def renderizar(pdf_path):
 def limpar_campo(valor):
     valor = re.sub(r"[\[\]|_]+", " ", valor or "")
     return re.sub(r"\s+", " ", valor).strip(" :-")
+
+def limitar_palavras(texto, maximo=3):
+    return " ".join((texto or "").split()[:maximo])
 
 def abreviar_nome(nome):
     partes = [p for p in normalizar(nome).split() if p]
@@ -137,6 +147,25 @@ def extrair_nascimento(crop):
                 return d
         except ValueError:
             pass
+    return None
+
+def ler_nascimento(img):
+    # Tenta várias intensidades de remoção das bordas até sair uma data válida.
+    for fracao in (0.55, 0.8, None):
+        d = extrair_nascimento(ocr_caixas(img, CAMPOS_CAIXAS["nascimento"], "0123456789", fracao))
+        if d:
+            return d
+    return None
+
+def ler_idade_campo10(img):
+    # Campo 10: unidade (4 = anos) + 3 dígitos. Só vale se a unidade for "anos".
+    unidade = re.sub(r"\D", "", ocr_digito(img, CAMPO_IDADE_UNIDADE, "1234"))[:1]
+    if unidade != "4":
+        return None
+    for fracao in (0.55, 0.8, None):
+        dig = re.sub(r"\D", "", ocr_caixas(img, CAMPOS_CAIXAS["idade"], "0123456789", fracao))
+        if len(dig) == 3 and 0 <= int(dig) <= 120:
+            return int(dig)
     return None
 
 def idade_anos(nascimento, referencia_iso):
@@ -184,7 +213,7 @@ def processar_pdf(pdf_path):
     img, texto = renderizar(pdf_path)
     valores = {k: ocr_crop(img, v) for k, v in CAMPOS.items()}
     nome = limpar_campo(valores["nome"])
-    bairro = limpar_campo(valores["bairro"])
+    bairro = limitar_palavras(limpar_campo(valores["bairro"]), 3)
     logradouro = limpar_campo(valores["logradouro"])
     numero = limpar_campo(ocr_caixas(img, CAMPOS_CAIXAS["numero"], "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
     if numero.upper() in ("SN", "S N"):
@@ -192,8 +221,9 @@ def processar_pdf(pdf_path):
     data_iso = extrair_data(texto, ocr_caixas(img, CAMPOS_CAIXAS["data"], "0123456789"))
     agravo = classificar_agravo(ocr_digito(img, CAMPO_AGRAVO))
     semana = semana_epi(data_iso)
-    nascimento = extrair_nascimento(ocr_caixas(img, CAMPOS_CAIXAS["nascimento"], "0123456789"))
-    anos = idade_anos(nascimento, data_iso)
+    anos = idade_anos(ler_nascimento(img), data_iso)
+    if anos is None:
+        anos = ler_idade_campo10(img)
 
     endereco = " ".join(p for p in [logradouro, numero, bairro] if p)
     pendencias = []
