@@ -37,14 +37,12 @@
     "numero": "94",
     "endereco": "Rua General Américo Mariano Lutz 94 Vila Ministro Salgado",
     "doenca": "Dengue",
-    "faixa_etaria": "",
+    "faixa_etaria": "20 a 29 anos",
     "data_notificacao": "2026-12-07",
     "ano_epi": 2026,
     "semana_epi": 49,
-    "revisar": true,
-    "pendencias": [
-      "idade"
-    ]
+    "revisar": false,
+    "pendencias": []
   },
   {
     "id": "5f98f95eb17e71ba",
@@ -77,8 +75,8 @@
     "pendencias": []
   },
   {
-    "id": "af8557d4615932f3",
-    "nome_exibicao": "Ssuli R.",
+    "id": "870d9c529ef5034f",
+    "nome_exibicao": "Suli R.",
     "bairro": "Vila Ministro Salgado",
     "logradouro": "Rua Engenheiro Maurício Dutra",
     "numero": "6863",
