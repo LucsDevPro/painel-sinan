@@ -230,8 +230,9 @@ def classificar_agravo(crop):
     return "REVISAR"
 
 def id_registro(nome, data_iso, endereco, arquivo):
-    base = "|".join([normalizar(nome).upper(), data_iso, normalizar(endereco).upper(), arquivo])
-    return hashlib.sha256(base.encode("utf-8")).hexdigest()[:16]
+    # Só o nome do arquivo entra no id: ele não muda quando a leitura do OCR melhora.
+    # O painel liga o bloqueio marcado pelo usuário a este id.
+    return hashlib.sha256(arquivo.strip().lower().encode("utf-8")).hexdigest()[:16]
 
 def processar_pdf(pdf_path):
     img, texto = renderizar(pdf_path)

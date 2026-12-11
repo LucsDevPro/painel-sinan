@@ -55,7 +55,7 @@ h1,h2{font-family:var(--titulo);margin:0}
 @keyframes crescer{to{transform:scaleX(1)}}
 
 /* ---------- Cartões de resumo ---------- */
-.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:-72px;position:relative;z-index:2}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-top:-72px;position:relative;z-index:2}
 .card{
   background:var(--card);border-radius:var(--raio);padding:22px 20px 16px;box-shadow:var(--sombra);
   position:relative;overflow:hidden;display:flex;flex-direction:column;gap:2px;--acc:var(--azul);
@@ -67,6 +67,7 @@ h1,h2{font-family:var(--titulo);margin:0}
 .c-dengue{--acc:var(--dengue)} .c-dengue b{color:var(--dengue)}
 .c-chik{--acc:var(--teal)}     .c-chik b{color:var(--chik)}
 .c-rev{--acc:var(--amarelo)}
+.c-bloq{--acc:var(--verde)} .c-bloq b{color:var(--navy)}
 
 /* ---------- Painéis e gráficos ---------- */
 .painel{background:var(--card);border-radius:var(--raio);box-shadow:var(--sombra);padding:20px}
@@ -145,7 +146,7 @@ textarea:focus-visible{outline:3px solid var(--ceu);outline-offset:1px}
 /* ---------- Tabela ---------- */
 .tabela-box{padding:8px 8px 14px;margin-top:6px}
 .rolagem{overflow:auto;max-height:70vh;border-radius:12px}
-table{width:100%;border-collapse:separate;border-spacing:0;min-width:980px}
+table{width:100%;border-collapse:separate;border-spacing:0;min-width:1120px}
 th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--linha);vertical-align:middle}
 thead th{position:sticky;top:0;z-index:1;background:var(--gelo);white-space:nowrap;border-bottom:2px solid var(--azul)}
 th button{all:unset;cursor:pointer;display:flex;gap:6px;align-items:center;font:700 14px var(--titulo);color:var(--navy)}
@@ -204,3 +205,16 @@ tr.revisar:hover td{background:var(--conferir-bg)}
   *{animation:none!important;transition:none!important}
   html{scroll-behavior:auto}
 }
+
+/* ---------- Bloqueio (feito / não feito + motivo) ---------- */
+.bloq{display:flex;flex-direction:column;gap:6px;min-width:150px}
+.bloq-bot{display:inline-flex;border:1.5px solid var(--linha);border-radius:10px;overflow:hidden;width:max-content}
+.bloq-bot button{min-height:34px;padding:4px 12px;border:0;border-radius:0;background:var(--card);font-size:13px;font-weight:700;color:var(--suave)}
+.bloq-bot button + button{border-left:1.5px solid var(--linha)}
+.bloq-bot button:hover{background:var(--gelo)}
+.bloq-bot button.on-feito{background:var(--verde);color:#fff}
+.bloq-bot button.on-nao{background:var(--coral);color:#fff}
+.bloq select,.bloq input{min-height:34px;padding:4px 8px;font-size:13px;border-radius:8px;width:100%}
+.bloq .info{font-size:12px;color:var(--suave)}
+.bloq-pend{font-size:12px;font-weight:700;color:var(--conferir)}
+@media (max-width:760px){ .bloq{align-items:flex-end} }

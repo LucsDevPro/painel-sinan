@@ -19,15 +19,39 @@ const COLUNAS = [
   { id: "doenca",   titulo: "Doença",     texto: r => r.doenca,               ordem: r => r.doenca || "" },
   { id: "unidade",  titulo: "Unidade de saúde", texto: r => r.unidade,      ordem: r => r.unidade || "" },
   { id: "data",     titulo: "Data",       texto: r => dataBR(r.data_notificacao), ordem: r => r.data_notificacao || "" },
+  { id: "bloqueio", titulo: "Bloqueio",   texto: textoBloq,                   ordem: r => ["pendente", "nao", "feito"].indexOf(estadoBloq(r)) },
   { id: "semana",   titulo: "Semana",     texto: semanaLabel,                 ordem: semanaChave },
 ];
+
+// Motivos para o bloqueio não ter sido feito (edite esta lista para trocar as opções).
+const MOTIVOS = ["Chuva", "Vento", "Falta de equipe", "Outro"];
+
+// Bloqueios ficam salvos neste navegador, ligados ao id da notificação.
+const CHAVE_BLOQ = "painel_sinan_bloqueios_v1";
+let bloqueios = {};
+try { bloqueios = JSON.parse(localStorage.getItem(CHAVE_BLOQ) || "{}"); } catch (e) { bloqueios = {}; }
+function salvarBloqueios() {
+  try { localStorage.setItem(CHAVE_BLOQ, JSON.stringify(bloqueios)); }
+  catch (e) { $("status").textContent = "Não foi possível salvar os bloqueios neste navegador."; }
+}
+const estadoBloq = r => (bloqueios[r.id] && bloqueios[r.id].status) || "pendente";
+function textoBloq(r) {
+  const b = bloqueios[r.id] || {};
+  if (b.status === "feito") return "Feito" + (b.data ? " em " + dataBR(b.data) : "");
+  if (b.status === "nao") {
+    const m = b.motivo === "Outro" ? (b.outro || "outro motivo") : (b.motivo || "motivo não informado");
+    return "Não feito (" + m.toLowerCase() + ")";
+  }
+  return "Pendente";
+}
+const hojeISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
 let dados = [];
 let ordenacao = { col: "data", dir: -1 }; // mais recentes primeiro
 
 function filtrados(ignorar = []) {
   const v = id => ignorar.includes(id) ? "" : $(id).value;
-  const s = v("semana"), d = v("doenca"), b = v("bairro"), f = v("faixa"), u = v("unidade");
+  const s = v("semana"), d = v("doenca"), b = v("bairro"), f = v("faixa"), u = v("unidade"), bl = v("bloqueio");
   const q = $("busca").value.trim().toLowerCase(), so = $("soRevisar").checked;
   const col = COLUNAS.find(c => c.id === ordenacao.col);
   return dados
@@ -37,6 +61,7 @@ function filtrados(ignorar = []) {
       (!b || r.bairro === b) &&
       (!f || r.faixa_etaria === f) &&
       (!u || r.unidade === u) &&
+      (!bl || estadoBloq(r) === bl) &&
       (!so || r.revisar) &&
       [r.nome_exibicao, r.bairro, r.logradouro, r.numero, r.unidade].join(" ").toLowerCase().includes(q))
     .sort((a, b2) => {
@@ -70,6 +95,60 @@ function montarCabecalho() {
   });
 }
 
+function controleBloqueio(r) {
+  const b = bloqueios[r.id] || {};
+  const wrap = document.createElement("div");
+  wrap.className = "bloq";
+  const grupo = document.createElement("div");
+  grupo.className = "bloq-bot";
+  grupo.setAttribute("role", "group");
+  grupo.setAttribute("aria-label", "Bloqueio de " + (r.nome_exibicao || "notificação"));
+  [["feito", "Feito"], ["nao", "Não feito"]].forEach(([estado, rotulo]) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = rotulo;
+    const ligado = b.status === estado;
+    if (ligado) btn.className = "on-" + estado;
+    btn.setAttribute("aria-pressed", ligado);
+    btn.onclick = () => {
+      if (ligado) delete bloqueios[r.id];                       // clicar de novo volta a "pendente"
+      else bloqueios[r.id] = estado === "feito" ? { status: "feito", data: hojeISO() } : { status: "nao", motivo: "" };
+      salvarBloqueios();
+      render();
+    };
+    grupo.append(btn);
+  });
+  wrap.append(grupo);
+
+  if (b.status === "nao") {
+    const sel = document.createElement("select");
+    sel.setAttribute("aria-label", "Motivo do bloqueio não realizado");
+    sel.append(new Option("Escolha o motivo", ""));
+    MOTIVOS.forEach(m => sel.append(new Option(m, m)));
+    sel.value = b.motivo || "";
+    sel.onchange = () => { bloqueios[r.id] = { status: "nao", motivo: sel.value, outro: "" }; salvarBloqueios(); render(); };
+    wrap.append(sel);
+    if (b.motivo === "Outro") {
+      const txt = document.createElement("input");
+      txt.type = "text"; txt.maxLength = 60; txt.placeholder = "Qual motivo?";
+      txt.setAttribute("aria-label", "Descreva o motivo");
+      txt.value = b.outro || "";
+      txt.onchange = () => { bloqueios[r.id].outro = txt.value.trim(); salvarBloqueios(); render(); };
+      wrap.append(txt);
+    }
+    if (!b.motivo) { const p = document.createElement("span"); p.className = "bloq-pend"; p.textContent = "Falta informar o motivo"; wrap.append(p); }
+  } else if (b.status === "feito") {
+    const i = document.createElement("span");
+    i.className = "info"; i.textContent = "Feito em " + dataBR(b.data);
+    wrap.append(i);
+  } else {
+    const i = document.createElement("span");
+    i.className = "bloq-pend"; i.textContent = "Pendente";
+    wrap.append(i);
+  }
+  return wrap;
+}
+
 function celula(c, r) {
   const td = document.createElement("td");
   td.dataset.label = c.titulo;
@@ -79,6 +158,8 @@ function celula(c, r) {
     span.className = "faixa-tag";
     span.textContent = v;
     td.append(span);
+  } else if (c.id === "bloqueio") {
+    td.append(controleBloqueio(r));
   } else if (c.id === "doenca") {
     const span = document.createElement("span");
     span.className = "tag " + (v === "Dengue" ? "dengue" : v === "Chikungunya" ? "chik" : "review");
@@ -116,11 +197,12 @@ function render() {
   atualizarCartoes(arr);
   atualizarGraficos();
   contarFiltros();
+  if (!$("resumoBox").hidden) atualizarResumo();
 }
 
 // Botão "Filtros": mostra quantos estão ativos, mesmo com o painel fechado.
 function contarFiltros() {
-  const n = ["semana", "doenca", "bairro", "faixa", "unidade"].filter(id => $(id).value).length
+  const n = ["semana", "doenca", "bairro", "faixa", "unidade", "bloqueio"].filter(id => $(id).value).length
     + ($("soRevisar").checked ? 1 : 0);
   $("filtrosQtd").textContent = n;
   $("filtrosQtd").hidden = n === 0;
@@ -165,6 +247,7 @@ function atualizarCartoes(arr) {
   animarNumero($("dengue"), arr.filter(r => r.doenca === "Dengue").length);
   animarNumero($("chik"), arr.filter(r => r.doenca === "Chikungunya").length);
   animarNumero($("revisar"), arr.filter(r => r.revisar).length);
+  animarNumero($("bloqPend"), arr.filter(r => estadoBloq(r) === "pendente").length);
 }
 
 function subtitulo() {
@@ -285,10 +368,10 @@ async function iniciar() {
   }
 }
 
-["semana", "doenca", "bairro", "faixa", "unidade", "busca", "soRevisar"].forEach(id => $(id).addEventListener("input", render));
+["semana", "doenca", "bairro", "faixa", "unidade", "bloqueio", "busca", "soRevisar"].forEach(id => $(id).addEventListener("input", render));
 
 $("limpar").onclick = () => {
-  ["semana", "doenca", "bairro", "faixa", "unidade", "busca"].forEach(id => { $(id).value = ""; });
+  ["semana", "doenca", "bairro", "faixa", "unidade", "bloqueio", "busca"].forEach(id => { $(id).value = ""; });
   $("soRevisar").checked = false;
   $("busca").dispatchEvent(new Event("input"));
 };
@@ -308,9 +391,10 @@ $("copiar").onclick = async () => {
 
 $("csv").onclick = () => {
   const campos = ["nome_exibicao", "bairro", "logradouro", "numero", "unidade", "faixa_etaria", "doenca", "data_notificacao", "ano_epi", "semana_epi"];
+  const celulaCsv = v => `"${String(v ?? "").replaceAll('"', '""')}"`;
   const csv = [
-    campos.join(";"),
-    ...filtrados().map(r => campos.map(c => `"${String(r[c] ?? "").replaceAll('"', '""')}"`).join(";")),
+    [...campos, "bloqueio"].join(";"),
+    ...filtrados().map(r => [...campos.map(c => celulaCsv(r[c])), celulaCsv(textoBloq(r))].join(";")),
   ].join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
@@ -340,9 +424,13 @@ function montarResumo() {
   if (cont("Dengue")) partes.push(`${cont("Dengue")} dengue`);
   if (cont("Chikungunya")) partes.push(`${cont("Chikungunya")} chikungunya`);
   if (cont("REVISAR")) partes.push(`${cont("REVISAR")} a conferir`);
+  const feitos = lista.filter(r => estadoBloq(r) === "feito").length;
+  const naoFeitos = lista.filter(r => estadoBloq(r) === "nao").length;
+  const pendentes = lista.length - feitos - naoFeitos;
   const linhas = [
     `*Notificações ${semana}*`,
     `${lista.length} ${lista.length === 1 ? "caso" : "casos"} (${partes.join(", ")})`,
+    `Bloqueios: ${feitos} feito${feitos === 1 ? "" : "s"}, ${naoFeitos} não feito${naoFeitos === 1 ? "" : "s"}, ${pendentes} pendente${pendentes === 1 ? "" : "s"}`,
     "",
   ];
   lista.forEach((r, i) => {
@@ -352,6 +440,7 @@ function montarResumo() {
       `${r.doenca === "REVISAR" ? "Doença a conferir" : r.doenca}${r.data_notificacao ? " • " + dataBR(r.data_notificacao) : ""}`,
       `${endereco || "Endereço não lido"}${r.bairro ? " – " + r.bairro : ""}`,
       `Unidade: ${r.unidade || "não lida"}`,
+      `Bloqueio: ${textoBloq(r).toLowerCase()}`,
       ""
     );
   });
@@ -369,7 +458,7 @@ $("resumoBtn").onclick = () => {
   box.hidden = !box.hidden;
   if (!box.hidden) { atualizarResumo(); box.scrollIntoView({ behavior: "smooth" }); }
 };
-["semana", "doenca", "bairro", "faixa", "unidade", "busca", "soRevisar"].forEach(id =>
+["semana", "doenca", "bairro", "faixa", "unidade", "bloqueio", "busca", "soRevisar"].forEach(id =>
   $(id).addEventListener("input", () => { if (!$("resumoBox").hidden) atualizarResumo(); }));
 
 $("enviarWpp").onclick = () => {

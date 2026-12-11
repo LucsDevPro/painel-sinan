@@ -36,6 +36,7 @@
     <article class="card c-dengue"><span class="rotulo">Dengue</span><b id="dengue">0</b></article>
     <article class="card c-chik"><span class="rotulo">Chikungunya</span><b id="chik">0</b></article>
     <article class="card c-rev"><span class="rotulo">Para conferir</span><b id="revisar">0</b></article>
+    <article class="card c-bloq"><span class="rotulo">Bloqueio pendente</span><b id="bloqPend">0</b></article>
   </section>
 
   <section class="graficos" aria-label="Gráficos">
@@ -74,6 +75,12 @@
     <select id="bairro" aria-label="Bairro"><option value="">Todos os bairros</option></select>
     <select id="faixa" aria-label="Faixa etária"><option value="">Todas as faixas etárias</option></select>
     <select id="unidade" aria-label="Unidade de saúde"><option value="">Todas as unidades</option></select>
+    <select id="bloqueio" aria-label="Bloqueio">
+      <option value="">Todos os bloqueios</option>
+      <option value="pendente">Pendente</option>
+      <option value="feito">Feito</option>
+      <option value="nao">Não feito</option>
+    </select>
     <label class="check"><input id="soRevisar" type="checkbox"> Só para conferir</label>
     <button id="limpar" type="button" class="sec">Limpar filtros</button>
   </section>
