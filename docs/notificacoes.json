@@ -7,14 +7,12 @@
     "numero": "2149",
     "endereco": "CARNAUBAL 2149 SALGADO FILHO",
     "doenca": "Dengue",
-    "faixa_etaria": "",
+    "faixa_etaria": "30 a 39 anos",
     "data_notificacao": "2026-12-08",
     "ano_epi": 2026,
     "semana_epi": 49,
-    "revisar": true,
-    "pendencias": [
-      "idade"
-    ]
+    "revisar": false,
+    "pendencias": []
   },
   {
     "id": "136a4b76c44d6817",
@@ -24,22 +22,20 @@
     "numero": "541",
     "endereco": "Rua Arnaldo Vasques 541 Jardim dos Estados",
     "doenca": "Dengue",
-    "faixa_etaria": "",
+    "faixa_etaria": "15 a 19 anos",
     "data_notificacao": "2026-12-07",
     "ano_epi": 2026,
     "semana_epi": 49,
-    "revisar": true,
-    "pendencias": [
-      "idade"
-    ]
+    "revisar": false,
+    "pendencias": []
   },
   {
-    "id": "82c9fffaf96a128b",
+    "id": "3eb91dd41f7428d3",
     "nome_exibicao": "Gabriel Q. S.",
-    "bairro": "Vila Ministro Salgado Filho",
+    "bairro": "Vila Ministro Salgado",
     "logradouro": "Rua General Américo Mariano Lutz",
     "numero": "94",
-    "endereco": "Rua General Américo Mariano Lutz 94 Vila Ministro Salgado Filho",
+    "endereco": "Rua General Américo Mariano Lutz 94 Vila Ministro Salgado",
     "doenca": "Dengue",
     "faixa_etaria": "",
     "data_notificacao": "2026-12-07",
@@ -51,12 +47,12 @@
     ]
   },
   {
-    "id": "3dd3a2102ea8877a",
+    "id": "5f98f95eb17e71ba",
     "nome_exibicao": "Lara J. J. P.",
-    "bairro": "Residencial Júlia de Oliveii",
-    "logradouro": "a Cai Rua Júlio Toffolli",
+    "bairro": "Residencial Júlia de",
+    "logradouro": "Rua Júlio Toffolli",
     "numero": "653",
-    "endereco": "a Cai Rua Júlio Toffolli 653 Residencial Júlia de Oliveii",
+    "endereco": "Rua Júlio Toffolli 653 Residencial Júlia de",
     "doenca": "Dengue",
     "faixa_etaria": "10 a 14 anos",
     "data_notificacao": "2026-12-08",
@@ -66,37 +62,33 @@
     "pendencias": []
   },
   {
-    "id": "fee9c64287d841fa",
+    "id": "102fe518a37a9134",
     "nome_exibicao": "Nelson D. L. M.",
-    "bairro": "ÁREA RURAL DE PONTA",
-    "logradouro": "POR TRAVESSA LOTE",
+    "bairro": "ÁREA RURAL DE",
+    "logradouro": "TRAVESSA LOTE",
     "numero": "1656",
-    "endereco": "POR TRAVESSA LOTE 1656 ÁREA RURAL DE PONTA",
+    "endereco": "TRAVESSA LOTE 1656 ÁREA RURAL DE",
     "doenca": "Dengue",
-    "faixa_etaria": "",
+    "faixa_etaria": "60+ anos",
     "data_notificacao": "2026-12-06",
     "ano_epi": 2026,
     "semana_epi": 49,
-    "revisar": true,
-    "pendencias": [
-      "idade"
-    ]
+    "revisar": false,
+    "pendencias": []
   },
   {
-    "id": "8548e9f3dcdfd8a4",
+    "id": "af8557d4615932f3",
     "nome_exibicao": "Ssuli R.",
-    "bairro": "Vila Ministro Salgado Filho",
+    "bairro": "Vila Ministro Salgado",
     "logradouro": "Rua Engenheiro Maurício Dutra",
     "numero": "6863",
-    "endereco": "Rua Engenheiro Maurício Dutra 6863 Vila Ministro Salgado Filho",
+    "endereco": "Rua Engenheiro Maurício Dutra 6863 Vila Ministro Salgado",
     "doenca": "Dengue",
-    "faixa_etaria": "",
+    "faixa_etaria": "30 a 39 anos",
     "data_notificacao": "2026-12-08",
     "ano_epi": 2026,
     "semana_epi": 49,
-    "revisar": true,
-    "pendencias": [
-      "idade"
-    ]
+    "revisar": false,
+    "pendencias": []
   }
 ]
