@@ -20,8 +20,9 @@ CSV_OUT = SITE / "notificacoes.csv"
 # Campos de texto livre.
 CAMPOS = {
     "nome":       (0.055, 0.277, 0.740, 0.298),
-    "bairro":     (0.050, 0.463, 0.202, 0.480),
-    "logradouro": (0.205, 0.463, 0.725, 0.480),
+    # Caixa do bairro vai de ~5,8% a ~23,3% da largura; a do logradouro, de ~24% a ~84%.
+    "bairro":     (0.058, 0.463, 0.231, 0.481),
+    "logradouro": (0.243, 0.463, 0.835, 0.481),
 }
 
 # Campos preenchidos em caixinhas (uma letra/dígito por célula). As linhas das
