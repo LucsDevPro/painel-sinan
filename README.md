@@ -20,6 +20,8 @@ Este projeto lê PDFs digitalizados do formulário SINAN de investigação de de
 5. Execute `python processar.py`.
 6. Abra `site/index.html` em um servidor local (por exemplo: `python -m http.server 8000 --directory site`).
 
+A faixa etária é calculada pela data de nascimento (campo 9) na data da notificação. Se ela não for legível, o registro vai para revisão.
+
 ## Calibração da leitura
 
 As regiões lidas ficam no início de `processar.py` (`CAMPOS`, `CAMPOS_CAIXAS`, `CAMPO_AGRAVO`), em coordenadas de 0 a 1 da página. Foram calibradas com a ficha de investigação de dengue/chikungunya (SVS, 14/03/2016) em PDF digital. Campos em caixinhas (número, data) têm as linhas das caixas apagadas antes do OCR. Se a digitalização sair deslocada ou o modelo da ficha mudar, ajuste essas coordenadas.

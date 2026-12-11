@@ -29,6 +29,7 @@ CAMPOS = {
 CAMPOS_CAIXAS = {
     "numero": (0.0585, 0.4955, 0.150, 0.5095),
     "data":   (0.7775, 0.1835, 0.945, 0.2025),
+    "nascimento": (0.742, 0.2807, 0.904, 0.2934),
 }
 
 # Caixa única do campo 2 (1 = dengue, 2 = chikungunya), só o dígito.
@@ -126,6 +127,35 @@ def extrair_data(texto, crop_data):
             pass
     return ""
 
+def extrair_nascimento(crop):
+    digitos = re.sub(r"\D", "", crop or "")
+    if len(digitos) == 8:
+        try:
+            d = datetime.strptime(digitos, "%d%m%Y").date()
+            if 1900 <= d.year <= date.today().year:
+                return d
+        except ValueError:
+            pass
+    return None
+
+def idade_anos(nascimento, referencia_iso):
+    # Idade na data da notificação. A leitura do campo 10 (Idade) é instável no OCR,
+    # então sem data de nascimento legível o registro vai para revisão.
+    if not nascimento:
+        return None
+    ref = date.fromisoformat(referencia_iso) if referencia_iso else date.today()
+    anos = ref.year - nascimento.year - ((ref.month, ref.day) < (nascimento.month, nascimento.day))
+    return anos if 0 <= anos <= 120 else None
+
+def faixa_etaria(anos):
+    if anos is None:
+        return ""
+    if anos < 1: return "< 1 ano"
+    for ate, nome in [(4,"1 a 4"),(9,"5 a 9"),(14,"10 a 14"),(19,"15 a 19"),(29,"20 a 29"),
+                      (39,"30 a 39"),(49,"40 a 49"),(59,"50 a 59")]:
+        if anos <= ate: return nome + " anos"
+    return "60+ anos"
+
 def semana_epi(data_iso):
     if not data_iso:
         return None
@@ -161,6 +191,8 @@ def processar_pdf(pdf_path):
     data_iso = extrair_data(texto, ocr_caixas(img, CAMPOS_CAIXAS["data"], "0123456789"))
     agravo = classificar_agravo(ocr_digito(img, CAMPO_AGRAVO))
     semana = semana_epi(data_iso)
+    nascimento = extrair_nascimento(ocr_caixas(img, CAMPOS_CAIXAS["nascimento"], "0123456789"))
+    anos = idade_anos(nascimento, data_iso)
 
     endereco = " ".join(p for p in [logradouro, numero, bairro] if p)
     pendencias = []
@@ -169,6 +201,7 @@ def processar_pdf(pdf_path):
     if not bairro: pendencias.append("bairro")
     if not data_iso: pendencias.append("data da notificação")
     if agravo == "REVISAR": pendencias.append("dengue/chikungunya")
+    if anos is None: pendencias.append("idade")
 
     return {
         "id": id_registro(nome, data_iso, endereco, pdf_path.name),
@@ -179,6 +212,7 @@ def processar_pdf(pdf_path):
         "numero": numero,
         "endereco": endereco,
         "doenca": agravo,
+        "faixa_etaria": faixa_etaria(anos),
         "data_notificacao": data_iso,
         "ano_epi": semana["ano"] if semana else None,
         "semana_epi": semana["semana"] if semana else None,
@@ -205,7 +239,7 @@ def main():
     # JSON alimenta a página HTML. Não publicar em hospedagem pública com dados identificáveis.
     JSON_OUT.write_text(json.dumps(registros, ensure_ascii=False, indent=2), encoding="utf-8")
     import csv
-    campos = ["nome_exibicao","bairro","logradouro","numero","doenca","data_notificacao","ano_epi","semana_epi","revisar","arquivo"]
+    campos = ["nome_exibicao","bairro","logradouro","numero","faixa_etaria","doenca","data_notificacao","ano_epi","semana_epi","revisar","arquivo"]
     with CSV_OUT.open("w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=campos)
         writer.writeheader()
