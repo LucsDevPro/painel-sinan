@@ -165,4 +165,77 @@ $("csv").onclick = () => {
   URL.revokeObjectURL(a.href);
 };
 
+// ---- Resumo da semana (texto para WhatsApp) ----
+function semanaDoResumo() {
+  // Semana escolhida no filtro; sem escolha, a mais recente entre os registros filtrados.
+  const escolhida = $("semana").value;
+  if (escolhida) return escolhida;
+  const comSemana = filtrados().filter(r => r.semana_epi);
+  if (!comSemana.length) return "";
+  return semanaLabel(comSemana.reduce((a, b) => semanaChave(b) > semanaChave(a) ? b : a));
+}
+
+function montarResumo() {
+  const semana = semanaDoResumo();
+  const lista = filtrados()
+    .filter(r => semanaLabel(r) === semana)
+    .sort((a, b) => (a.data_notificacao || "").localeCompare(b.data_notificacao || ""));
+  if (!semana || !lista.length) return { titulo: "Resumo da semana", texto: "" };
+  const cont = d => lista.filter(r => r.doenca === d).length;
+  const partes = [];
+  if (cont("Dengue")) partes.push(`${cont("Dengue")} dengue`);
+  if (cont("Chikungunya")) partes.push(`${cont("Chikungunya")} chikungunya`);
+  if (cont("REVISAR")) partes.push(`${cont("REVISAR")} a conferir`);
+  const linhas = [
+    `*Notificações ${semana}*`,
+    `${lista.length} ${lista.length === 1 ? "caso" : "casos"} (${partes.join(", ")})`,
+    "",
+  ];
+  lista.forEach((r, i) => {
+    const endereco = [r.logradouro, r.numero].filter(Boolean).join(", ");
+    linhas.push(
+      `${i + 1}) ${r.nome_exibicao || "Nome não lido"}${r.faixa_etaria ? ", " + r.faixa_etaria : ""}`,
+      `${r.doenca === "REVISAR" ? "Doença a conferir" : r.doenca}${r.data_notificacao ? " • " + dataBR(r.data_notificacao) : ""}`,
+      `${endereco || "Endereço não lido"}${r.bairro ? " – " + r.bairro : ""}`,
+      ""
+    );
+  });
+  return { titulo: `Resumo ${semana}`, texto: linhas.join("\n").trim() };
+}
+
+function atualizarResumo() {
+  const { titulo, texto } = montarResumo();
+  $("resumoTitulo").textContent = titulo;
+  $("resumoTexto").value = texto || "Nenhuma notificação para resumir com os filtros atuais.";
+}
+
+$("resumoBtn").onclick = () => {
+  const box = $("resumoBox");
+  box.hidden = !box.hidden;
+  if (!box.hidden) { atualizarResumo(); box.scrollIntoView({ behavior: "smooth" }); }
+};
+["semana", "doenca", "bairro", "faixa", "busca", "soRevisar"].forEach(id =>
+  $(id).addEventListener("input", () => { if (!$("resumoBox").hidden) atualizarResumo(); }));
+
+$("enviarWpp").onclick = () => {
+  const texto = $("resumoTexto").value.trim();
+  if (!texto) return;
+  const url = "https://wa.me/?text=" + encodeURIComponent(texto);
+  if (url.length > 6000) {
+    $("resumoDica").textContent = "Texto muito longo para o link do WhatsApp. Use 'Copiar texto' e cole na conversa.";
+    return;
+  }
+  window.open(url, "_blank", "noopener");
+};
+
+$("copiarResumo").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("resumoTexto").value);
+    $("resumoDica").textContent = "Texto copiado. Cole na conversa do WhatsApp.";
+  } catch (e) {
+    $("resumoTexto").select();
+    $("resumoDica").textContent = "Selecione o texto e copie manualmente (Ctrl+C).";
+  }
+};
+
 iniciar();

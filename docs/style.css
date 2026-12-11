@@ -44,3 +44,11 @@ tr.revisar td{background:#fffbeb}
   body{padding:12px}
   th,td{padding:8px;font-size:13px}
 }
+
+/* Resumo da semana */
+.resumo{margin-bottom:16px}
+.resumo h2{margin:0 0 10px;font-size:18px}
+.resumo[hidden]{display:none}
+textarea{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:14px;resize:vertical}
+button.wpp{background:#16a34a;color:#fff;border-color:#16a34a;font-weight:bold}
+button.wpp:hover{background:#15803d}
