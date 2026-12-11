@@ -28,5 +28,5 @@ jobs:
         with:
           name: resultado-notificacoes
           path: |
-            site/notificacoes.json
-            site/notificacoes.csv
+            docs/notificacoes.json
+            docs/notificacoes.csv

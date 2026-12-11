@@ -6,9 +6,9 @@ Este projeto lê PDFs digitalizados do formulário SINAN de investigação de de
 
 - `entrada/`: coloque os PDFs aqui.
 - `processar.py`: OCR e extração.
-- `site/index.html`, `site/style.css`, `site/app.js`: painel web (estrutura, estilo e lógica separados). A tabela tem ordenação por coluna e filtros por semana, doença, bairro, busca e "só para revisar".
-- `site/notificacoes.json`: dados usados pelo painel (gerado).
-- `site/notificacoes.csv`: planilha (gerada).
+- `docs/index.html`, `docs/style.css`, `docs/app.js`: painel web (estrutura, estilo e lógica separados). A tabela tem ordenação por coluna e filtros por semana, doença, bairro, busca e "só para revisar".
+- `docs/notificacoes.json`: dados usados pelo painel (gerado).
+- `docs/notificacoes.csv`: planilha (gerada).
 - `.github/workflows/processar.yml`: executa ao adicionar PDFs e disponibiliza os resultados como artefato da execução.
 
 ## Testar no computador
@@ -18,7 +18,7 @@ Este projeto lê PDFs digitalizados do formulário SINAN de investigação de de
 3. Execute `pip install -r requirements.txt`.
 4. Copie os PDFs para `entrada/`.
 5. Execute `python processar.py`.
-6. Abra `site/index.html` em um servidor local (por exemplo: `python -m http.server 8000 --directory site`).
+6. Abra `docs/index.html` em um servidor local (por exemplo: `python -m http.server 8000 --directory docs`).
 
 A faixa etária é calculada pela data de nascimento (campo 9) na data da notificação. Se ela não for legível, o registro vai para revisão.
 

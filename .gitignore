@@ -1,6 +1,5 @@
-# Dados gerados: contêm dados pessoais de saúde, não versionar.
-site/notificacoes.json
-site/notificacoes.csv
+# CSV e arquivos processados não são versionados.
+docs/notificacoes.csv
 processados/
 
 __pycache__/

@@ -10,7 +10,7 @@ from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 BASE = Path(__file__).parent
 ENTRADA = BASE / "entrada"
 PROCESSADOS = BASE / "processados"
-SITE = BASE / "site"
+SITE = BASE / "docs"
 JSON_OUT = SITE / "notificacoes.json"
 CSV_OUT = SITE / "notificacoes.csv"
 
@@ -237,7 +237,9 @@ def main():
             print(f"ERRO em {pdf.name}: {e}")
 
     # JSON alimenta a página HTML. Não publicar em hospedagem pública com dados identificáveis.
-    JSON_OUT.write_text(json.dumps(registros, ensure_ascii=False, indent=2), encoding="utf-8")
+    # O nome do arquivo traz o nome completo do paciente: fica fora do JSON público.
+    publicos = [{k: v for k, v in r.items() if k != "arquivo"} for r in registros]
+    JSON_OUT.write_text(json.dumps(publicos, ensure_ascii=False, indent=2), encoding="utf-8")
     import csv
     campos = ["nome_exibicao","bairro","logradouro","numero","faixa_etaria","doenca","data_notificacao","ano_epi","semana_epi","revisar","arquivo"]
     with CSV_OUT.open("w", newline="", encoding="utf-8-sig") as f:
