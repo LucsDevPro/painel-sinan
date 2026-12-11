@@ -115,7 +115,22 @@ function render() {
   $("status").textContent = `Exibindo ${arr.length} de ${dados.length} registros.`;
   atualizarCartoes(arr);
   atualizarGraficos();
+  contarFiltros();
 }
+
+// Botão "Filtros": mostra quantos estão ativos, mesmo com o painel fechado.
+function contarFiltros() {
+  const n = ["semana", "doenca", "bairro", "faixa", "unidade"].filter(id => $(id).value).length
+    + ($("soRevisar").checked ? 1 : 0);
+  $("filtrosQtd").textContent = n;
+  $("filtrosQtd").hidden = n === 0;
+}
+
+$("filtrosBtn").onclick = () => {
+  const box = $("filtrosBox");
+  box.hidden = !box.hidden;
+  $("filtrosBtn").setAttribute("aria-expanded", String(!box.hidden));
+};
 
 function preencherFiltros() {
   const semanas = [...new Map(dados.filter(r => r.semana_epi).map(r => [semanaLabel(r), semanaChave(r)]))]

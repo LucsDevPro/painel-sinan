@@ -53,7 +53,17 @@
     </article>
   </section>
 
-  <section class="filtros" aria-label="Filtros">
+  <section class="barra" aria-label="Busca e filtros">
+    <input id="busca" type="search" placeholder="Buscar nome, rua ou bairro" aria-label="Buscar">
+    <button id="filtrosBtn" type="button" class="sec" aria-expanded="false" aria-controls="filtrosBox">
+      Filtros <span id="filtrosQtd" class="badge" hidden>0</span>
+    </button>
+    <button id="resumoBtn" type="button" class="prim">Resumo da semana</button>
+    <button id="copiar" type="button" class="sec">Copiar tabela</button>
+    <button id="csv" type="button" class="sec">Baixar CSV</button>
+  </section>
+
+  <section class="filtros" id="filtrosBox" hidden aria-label="Filtros">
     <select id="semana" aria-label="Semana epidemiológica"><option value="">Todas as semanas</option></select>
     <select id="doenca" aria-label="Doença">
       <option value="">Todas as doenças</option>
@@ -64,16 +74,9 @@
     <select id="bairro" aria-label="Bairro"><option value="">Todos os bairros</option></select>
     <select id="faixa" aria-label="Faixa etária"><option value="">Todas as faixas etárias</option></select>
     <select id="unidade" aria-label="Unidade de saúde"><option value="">Todas as unidades</option></select>
-    <input id="busca" type="search" placeholder="Buscar nome, rua ou bairro" aria-label="Buscar">
     <label class="check"><input id="soRevisar" type="checkbox"> Só para conferir</label>
     <button id="limpar" type="button" class="sec">Limpar filtros</button>
   </section>
-
-  <div class="acoes">
-    <button id="resumoBtn" type="button" class="prim">Resumo da semana</button>
-    <button id="copiar" type="button" class="sec">Copiar tabela</button>
-    <button id="csv" type="button" class="sec">Baixar CSV</button>
-  </div>
 
   <section class="painel resumo" id="resumoBox" hidden aria-label="Resumo da semana">
     <h2 id="resumoTitulo">Resumo da semana</h2>

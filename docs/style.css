@@ -103,7 +103,15 @@ h1,h2{font-family:var(--titulo);margin:0}
 @keyframes crescerBarra{from{transform:scaleX(0)}}
 
 /* ---------- Filtros e botões ---------- */
-.filtros{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px;align-items:center}
+.barra{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px;align-items:center}
+.barra input[type=search]{flex:1 1 260px}
+.filtros{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:center;
+  margin-top:12px;padding:16px;background:var(--card);border-radius:var(--raio);box-shadow:var(--sombra);border-left:6px solid var(--ceu)}
+.filtros[hidden]{display:none}
+.filtros select{width:100%}
+.badge{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;margin-left:6px;border-radius:99px;background:var(--navy);color:#fff;font-size:13px}
+.badge[hidden]{display:none}
+.barra .sec[aria-expanded="true"]{border-color:var(--azul);background:var(--gelo)}
 .acoes{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
 select,input[type=search],button,textarea{font:inherit;color:var(--tinta)}
 select,input[type=search]{
@@ -148,6 +156,7 @@ th .seta{font-size:11px;color:var(--azul)}
 tbody tr{transition:background .12s, box-shadow .12s}
 tbody tr:hover{background:var(--gelo);box-shadow:inset 4px 0 0 var(--teal)}
 tbody td:first-child{font-weight:700}
+tbody td:first-child,tbody td:nth-child(4),tbody td:nth-child(n+8){white-space:nowrap}
 tr.revisar td{background:var(--conferir-bg)}
 tr.revisar:hover td{background:var(--conferir-bg)}
 .vazio{text-align:center;color:var(--suave);padding:40px}
@@ -175,7 +184,7 @@ tr.revisar:hover td{background:var(--conferir-bg)}
   .card{padding:14px}
   .card b{font-size:34px}
   .graficos{grid-template-columns:1fr}
-  .filtros select,.filtros input[type=search]{flex:1 1 100%}
+  .barra button{flex:1 1 auto}
   .acoes button{flex:1 1 auto}
 
   /* Tabela vira lista de cartões */
@@ -185,7 +194,7 @@ tr.revisar:hover td{background:var(--conferir-bg)}
   tbody tr{background:var(--card);border:1.5px solid var(--linha);border-radius:14px;padding:6px 14px;margin:0 0 12px}
   tbody tr:hover{box-shadow:none;background:var(--card)}
   tr.revisar{background:var(--conferir-bg);border-color:var(--amarelo)}
-  td{border:0;padding:6px 0;display:flex;justify-content:space-between;gap:16px;text-align:right}
+  td{border:0;padding:6px 0;display:flex;white-space:normal!important;justify-content:space-between;gap:16px;text-align:right}
   td::before{content:attr(data-label);font-weight:600;color:var(--suave);text-align:left;flex:0 0 38%}
   tbody td:first-child{font-size:18px;font-family:var(--titulo)}
   tr.revisar td{background:transparent}
