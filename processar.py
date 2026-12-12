@@ -180,6 +180,13 @@ PREFIXOS_BAIRRO = {"vila": "Vl.", "residencial": "Res.", "jardim": "Jd.", "parqu
                    "conjunto": "Cj.", "loteamento": "Lot.", "nucleo": "Núc.", "núcleo": "Núc.", "distrito": "Dist."}
 
 def formatar_bairro(texto):
+    texto = " ".join((texto or "").split())
+    # A ficha corta o texto no fim da caixa: "Ponta Por" -> "Ponta Porã"; sobra de 1-2 letras ("Ca") é descartada.
+    if texto.lower().endswith("ponta por"):
+        texto += "ã"
+    partes = texto.split()
+    if len(partes) > 2 and len(partes[-1]) <= 2 and partes[-1].lower() not in CONECTIVOS:
+        texto = " ".join(partes[:-1])
     nome = canonizar_bairro(texto)          # junta grafias do mesmo bairro
     palavras = titulo_br(nome).split()
     if len(palavras) > 1 and palavras[0].lower() in PREFIXOS_BAIRRO:
