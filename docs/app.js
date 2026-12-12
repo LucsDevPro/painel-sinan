@@ -255,7 +255,7 @@ function atualizarBairros() {
     .sort((a, b) => (atual.get(b) || 0) - (atual.get(a) || 0) || (antes.get(b) || 0) - (antes.get(a) || 0) || a.localeCompare(b, "pt-BR"));
   const max = Math.max(1, ...atual.values());
   if (!nomes.length) { cont.innerHTML = '<p class="vazio-g">Sem casos nessas duas semanas.</p>'; return; }
-  nomes.forEach(n => {
+  const criar = n => {
     const a = atual.get(n) || 0, p = antes.get(n) || 0, d = a - p;
     const b = document.createElement("button");
     b.type = "button";
@@ -270,7 +270,19 @@ function atualizarBairros() {
     bd.textContent = d > 0 ? `▲ +${d} vs anterior` : d < 0 ? `▼ ${d} vs anterior` : "= igual à anterior";
     bd.classList.add(d > 0 ? "sobe" : d < 0 ? "desce" : "igual");
     b.onclick = () => definirFiltro("bairro", n);
-    cont.append(b);
+    return b;
+  };
+  // Cada bairro vai para a zona dos seus casos (rural se qualquer caso dele for rural).
+  const ruralDe = new Set(dados.filter(r => zonaDe(r) === "Rural").map(r => r.bairro));
+  [["Zona urbana", nomes.filter(n => !ruralDe.has(n))], ["Zona rural", nomes.filter(n => ruralDe.has(n))]].forEach(([titulo, lista]) => {
+    if (!lista.length) return;
+    const h = document.createElement("h3");
+    h.className = "blocos-zona" + (titulo === "Zona rural" ? " rural" : "");
+    h.textContent = `${titulo} · ${lista.reduce((s, n) => s + (atual.get(n) || 0), 0)} na semana`;
+    const grade = document.createElement("div");
+    grade.className = "blocos-grade";
+    lista.forEach(n => grade.append(criar(n)));
+    cont.append(h, grade);
   });
 }
 
