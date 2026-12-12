@@ -330,7 +330,10 @@ $("ordemDir").onclick = () => { ordenacao = { ...ordenacao, dir: -ordenacao.dir 
 
 function montarCabecalho() {
   sincronizarOrdenar();
-  const tr = $("cabecalho");
+  ["cabecalho", "cabecalhoRural"].forEach(montarCabecalhoEm);
+}
+function montarCabecalhoEm(idCab) {
+  const tr = $(idCab);
   tr.innerHTML = "";
   COLUNAS.forEach(c => {
     const th = document.createElement("th");
@@ -455,7 +458,24 @@ let primeiraRender = true;
 
 function render() {
   const arr = filtrados();
-  const corpo = $("linhas");
+  const urbanas = arr.filter(r => zonaDe(r) !== "Rural"), rurais = arr.filter(r => zonaDe(r) === "Rural");
+  preencherTabela($("linhas"), urbanas, "Nenhum registro urbano com esses filtros.");
+  preencherTabela($("linhasRural"), rurais, "");
+  $("ruralBox").hidden = !rurais.length;
+  $("urbanaBox").hidden = !urbanas.length && !!rurais.length;
+  $("contUrbana").textContent = urbanas.length ? `${urbanas.length} ${urbanas.length === 1 ? "caso" : "casos"}` : "";
+  $("contRural").textContent = `${rurais.length} ${rurais.length === 1 ? "caso" : "casos"}`;
+  $("status").textContent = `Exibindo ${arr.length} de ${dados.length} registros.`;
+  primeiraRender = false;
+  atualizarCartoes(arr);
+  atualizarGraficos();
+  atualizarBairros();
+  contarFiltros();
+  atualizarBotoesZona();
+  if (!$("resumoBox").hidden) atualizarResumo();
+}
+
+function preencherTabela(corpo, arr, vazio) {
   corpo.innerHTML = "";
   if (!primeiraRender) { corpo.classList.remove("troca"); void corpo.offsetWidth; corpo.classList.add("troca"); }
   let bairroAtual = null;
@@ -479,22 +499,15 @@ function render() {
     COLUNAS.forEach(c => tr.append(celula(c, r)));
     corpo.append(tr);
   });
-  if (!arr.length) {
+  if (!arr.length && vazio) {
     const tr = document.createElement("tr");
     const td = document.createElement("td");
     td.colSpan = COLUNAS.length;
     td.className = "vazio";
-    td.textContent = dados.length ? "Nenhum registro com esses filtros." : "Sem registros.";
+    td.textContent = dados.length ? vazio : "Sem registros.";
     tr.append(td);
     corpo.append(tr);
   }
-  $("status").textContent = `Exibindo ${arr.length} de ${dados.length} registros.`;
-  primeiraRender = false;
-  atualizarCartoes(arr);
-  atualizarGraficos();
-  atualizarBairros();
-  contarFiltros();
-  if (!$("resumoBox").hidden) atualizarResumo();
 }
 
 // Botão "Filtros": mostra quantos estão ativos, mesmo com o painel fechado.
@@ -736,12 +749,28 @@ function agrupamentosDaLista(lista) {
     .map(g => `${g.tipo === "rua" ? "" : "bairro "}${g.nome} (${g.ids.length} casos)`);
 }
 
+let zonaResumo = "Urbana";
+function atualizarBotoesZona() {
+  const sem = semanaDoResumo();
+  const base = filtrados().filter(r => semanaLabel(r) === sem);
+  const nu = base.filter(r => zonaDe(r) !== "Rural").length, nr = base.length - nu;
+  $("zonaUrbanaBtn").textContent = `Zona urbana (${nu})`;
+  $("zonaRuralBtn").textContent = `Zona rural (${nr})`;
+  [["zonaUrbanaBtn", "Urbana"], ["zonaRuralBtn", "Rural"]].forEach(([id, z]) => {
+    $(id).classList.toggle("ligado", zonaResumo === z);
+    $(id).setAttribute("aria-pressed", zonaResumo === z);
+  });
+}
+$("zonaUrbanaBtn").onclick = () => { zonaResumo = "Urbana"; atualizarResumo(); };
+$("zonaRuralBtn").onclick = () => { zonaResumo = "Rural"; atualizarResumo(); };
+
 function montarResumo() {
   const semana = semanaDoResumo();
+  const rotuloZona = zonaResumo === "Rural" ? "zona rural" : "zona urbana";
   const lista = filtrados()
-    .filter(r => semanaLabel(r) === semana)
-    .sort((a, b) => (a.data_notificacao || "").localeCompare(b.data_notificacao || ""));
-  if (!semana || !lista.length) return { titulo: "Resumo da semana", texto: "" };
+    .filter(r => semanaLabel(r) === semana && (zonaDe(r) === "Rural") === (zonaResumo === "Rural"))
+    .sort((a, b) => (a.bairro || "~").localeCompare(b.bairro || "~", "pt-BR") || (a.data_notificacao || "").localeCompare(b.data_notificacao || ""));
+  if (!semana || !lista.length) return { titulo: "Resumo da semana · " + rotuloZona, texto: "" };
   const cont = d => lista.filter(r => r.doenca === d).length;
   const partes = [];
   if (cont("Dengue")) partes.push(`${cont("Dengue")} dengue`);
@@ -751,10 +780,9 @@ function montarResumo() {
   const naoFeitos = lista.filter(r => estadoBloq(r) === "nao").length;
   const pendentes = lista.length - feitos - naoFeitos;
   const linhas = [
-    `*Notificações ${semana}*`,
+    `*Notificações ${semana} · ${rotuloZona}*`,
     `${lista.length} ${lista.length === 1 ? "caso" : "casos"} (${partes.join(", ")})`,
     `Bloqueios: ${feitos} feito${feitos === 1 ? "" : "s"}, ${naoFeitos} não feito${naoFeitos === 1 ? "" : "s"}, ${pendentes} pendente${pendentes === 1 ? "" : "s"}`,
-    ...(lista.some(r => zonaDe(r) === "Rural") ? [`🌾 Zona rural: ${lista.filter(r => zonaDe(r) === "Rural").length}`] : []),
     ...(lista.filter(r => nivelPrazo(r) === "atrasado").length ? [`⚠️ ${lista.filter(r => nivelPrazo(r) === "atrasado").length} com prazo de bloqueio vencido (mais de ${DIAS_PRAZO} dias)`] : []),
     ...agrupamentosDaLista(lista).map(t => `🔔 Agrupamento: ${t}`),
     ...(naoFeitos ? [`Motivos de não feito: ${[...contar(lista.filter(r => estadoBloq(r) === "nao"), motivoBloq)].map(([m, n]) => `${m} (${n})`).join(", ")}`] : []),
@@ -771,10 +799,11 @@ function montarResumo() {
       ""
     );
   });
-  return { titulo: `Resumo ${semana}`, texto: linhas.join("\n").trim() };
+  return { titulo: `Resumo ${semana} · ${rotuloZona}`, texto: linhas.join("\n").trim() };
 }
 
 function atualizarResumo() {
+  atualizarBotoesZona();
   const { titulo, texto } = montarResumo();
   $("resumoTitulo").textContent = titulo;
   $("resumoTexto").value = texto || "Nenhuma notificação para resumir com os filtros atuais.";
@@ -827,6 +856,15 @@ $("rota").onclick = () => {
 };
 
 // ---- Boletim semanal em PDF (impressão do navegador: escolha "Salvar como PDF") ----
+function tabelaBoletim(titulo, lista, esc) {
+  if (!lista.length) return `<h2>${titulo}</h2><p>Nenhum caso.</p>`;
+  return `<h2>${titulo} (${lista.length})</h2>
+    <table><thead><tr><th>Paciente</th><th>Idade</th><th>Doença</th><th>Endereço</th><th>Bairro</th><th>Unidade</th><th>Bloqueio</th></tr></thead><tbody>
+    ${lista.map(r => `<tr><td>${esc(r.nome_exibicao)}</td><td>${esc(r.faixa_etaria)}</td><td>${esc(r.doenca)}</td>
+      <td>${esc([r.logradouro, r.numero].filter(Boolean).join(", "))}</td><td>${esc(r.bairro)}</td><td>${esc(r.unidade)}</td><td>${esc(bloqResumo(r).replace(/^\S+\s/, ""))}</td></tr>`).join("")}
+    </tbody></table>`;
+}
+
 function montarBoletim() {
   const semana = semanaDoResumo();
   const lista = filtrados().filter(r => semanaLabel(r) === semana)
@@ -859,11 +897,8 @@ function montarBoletim() {
     ${alertas.length ? `<h2>Alertas de agrupamento</h2><ul>${alertas.map(a => `<li>${esc(a)}</li>`).join("")}</ul>` : ""}
     <h2>Casos por bairro</h2>
     <p>${porBairro.map(([n, q]) => `${esc(n)}: ${q}`).join(" · ")}</p>
-    <h2>Casos</h2>
-    <table><thead><tr><th>Paciente</th><th>Idade</th><th>Doença</th><th>Endereço</th><th>Bairro</th><th>Unidade</th><th>Bloqueio</th></tr></thead><tbody>
-    ${lista.map(r => `<tr><td>${esc(r.nome_exibicao)}</td><td>${esc(r.faixa_etaria)}</td><td>${esc(r.doenca)}</td>
-      <td>${esc([r.logradouro, r.numero].filter(Boolean).join(", "))}</td><td>${esc(r.bairro)}</td><td>${esc(r.unidade)}</td><td>${esc(bloqResumo(r).replace(/^\S+\s/, ""))}</td></tr>`).join("")}
-    </tbody></table>
+    ${tabelaBoletim("Casos na zona urbana", lista.filter(r => zonaDe(r) !== "Rural"), esc)}
+    ${tabelaBoletim("Casos na zona rural", lista.filter(r => zonaDe(r) === "Rural"), esc)}
     <footer>Gerado em ${new Date().toLocaleDateString("pt-BR")}. Nomes abreviados. Fonte: SINAN.</footer>`;
   $("boletimDoc").replaceChildren(...el.childNodes);
   return true;

@@ -116,6 +116,10 @@
 
   <section class="painel resumo" id="resumoBox" hidden aria-label="Resumo da semana">
     <h2 id="resumoTitulo">Resumo da semana</h2>
+    <div class="seg" role="group" aria-label="Zona do resumo">
+      <button type="button" id="zonaUrbanaBtn" class="ligado" aria-pressed="true">Zona urbana</button>
+      <button type="button" id="zonaRuralBtn" aria-pressed="false">Zona rural</button>
+    </div>
     <textarea id="resumoTexto" rows="14" aria-label="Texto do resumo"></textarea>
     <p class="muted" id="resumoDica">Você pode editar o texto antes de enviar.</p>
     <div class="acoes">
@@ -124,7 +128,8 @@
     </div>
   </section>
 
-  <section class="painel tabela-box">
+  <section class="painel tabela-box" id="urbanaBox">
+    <h2 class="tabela-titulo">Zona urbana <span class="conta" id="contUrbana"></span></h2>
     <div class="rolagem">
       <table>
         <thead><tr id="cabecalho"></tr></thead>
@@ -138,6 +143,16 @@
     </div>
     <p class="muted" id="status" role="status"></p>
     <p class="muted" id="sync" role="status"></p>
+  </section>
+
+  <section class="painel tabela-box rural" id="ruralBox" hidden>
+    <h2 class="tabela-titulo">Zona rural <span class="conta" id="contRural"></span></h2>
+    <div class="rolagem">
+      <table>
+        <thead><tr id="cabecalhoRural"></tr></thead>
+        <tbody id="linhasRural"></tbody>
+      </table>
+    </div>
   </section>
 
   <div id="boletimDoc" class="boletim-doc" aria-hidden="true"></div>
