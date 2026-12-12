@@ -54,3 +54,21 @@ Configuração única:
 - **Casos por bairro:** blocos por bairro na semana escolhida, comparados com a semana anterior (não é um mapa geográfico).
 - **Boletim em PDF:** botão "Boletim em PDF" abre a impressão do navegador; escolha "Salvar como PDF". O arquivo é gerado no navegador e não vai para o repositório.
 - **Bairro e rua:** nome completo, com a primeira letra de cada palavra maiúscula. Vila, Residencial, Jardim, Parque, Conjunto, Loteamento, Núcleo e Distrito viram Vl., Res., Jd., Pq., Cj., Lot., Núc. e Dist. (`PREFIXOS_BAIRRO` em `processar.py`).
+
+## Coleta automática no portal (portal_sync.py)
+
+Fluxo diário: `portal_sync.py` → `drive_sync.py` → `processar.py`. Usa só `notificacoes.php` com a conta autorizada (nada de `admin.php`).
+O passo só roda quando o Secret `PORTAL_USERNAME` existe; sem ele o painel continua funcionando como antes.
+
+**Secrets:** `PORTAL_URL` (opcional), `PORTAL_USERNAME` (CPF), `PORTAL_PASSWORD`, mais UMA forma de gravar no Drive:
+- `GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET`, `GDRIVE_REFRESH_TOKEN` (sua conta; funciona em "Meu Drive"; gere com `scripts/gerar_token_drive.py`), ou
+- `GDRIVE_SA_KEY` com permissão de Editor, só se a pasta estiver em um **Drive Compartilhado** (conta de serviço não tem espaço próprio em "Meu Drive").
+
+**Primeira vez (nesta ordem), em Actions > Atualizar painel > Run workflow > modo:**
+1. `diagnostico`: entra no portal e imprime só a estrutura (sem dados de pacientes). Serve para confirmar o login, o formato da lista e a rota do PDF.
+2. `baseline`: se o Drive já tem as fichas colocadas à mão, marca o que existe no portal como visto, sem baixar (evita fichas duplicadas).
+3. `sincronizar`: baixa as novas, envia ao Drive como `NOTIFICACAO_<id>.pdf` e segue para o OCR. É o modo do agendamento diário.
+
+**Controle de duplicidade:** `_controle_portal.json`, guardado na própria pasta do Drive (privado). Guarda id, data, nome do PDF, id no Drive, status de download e envio, última tentativa e erro. Antes de enviar, o Drive também é consultado pelo nome do arquivo, então repetir a execução não duplica nada.
+
+**Logs:** só contagens (encontradas, novas, baixadas, enviadas, duplicadas, erros). Os logs do Actions de um repositório público são públicos, por isso nada de paciente é impresso.
