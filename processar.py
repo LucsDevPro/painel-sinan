@@ -21,6 +21,7 @@ CSV_OUT = SITE / "notificacoes.csv"
 CAMPOS = {
     "nome":       (0.055, 0.277, 0.740, 0.298),
     # Caixa do bairro vai de ~5,8% a ~23,3% da largura; a do logradouro, de ~24% a ~84%.
+    "distrito":   (0.815, 0.434, 0.985, 0.452),
     "bairro":     (0.058, 0.463, 0.231, 0.481),
     "logradouro": (0.243, 0.463, 0.835, 0.481),
     "unidade":    (0.062, 0.2495, 0.605, 0.2610),
@@ -173,7 +174,16 @@ def canonizar_bairro(texto):
 def titulo_br(texto):
     """Primeiras letras maiúsculas; de/da/do/das/dos/e em minúsculas."""
     palavras = (texto or "").lower().split()
-    return " ".join(p if (i and p in CONECTIVOS) else p[:1].upper() + p[1:] for i, p in enumerate(palavras))
+    # O OCR lê "II" como "L"/"Il"/"ll" no fim do nome (Loteamento Itamarati II).
+    if len(palavras) > 1 and palavras[-1] in ("l", "il", "ll", "i1", "li"):
+        palavras[-1] = "ii"
+    def uma(i, p):
+        if i and p in CONECTIVOS:
+            return p
+        if re.fullmatch(r"(ii|iii|iv|vi|vii|viii|ix|xi|xii)", p):   # algarismos romanos
+            return p.upper()
+        return p[:1].upper() + p[1:]
+    return " ".join(uma(i, p) for i, p in enumerate(palavras))
 
 # Só a primeira palavra do bairro é abreviada.
 PREFIXOS_BAIRRO = {"vila": "Vl.", "residencial": "Res.", "jardim": "Jd.", "parque": "Pq.",
@@ -203,7 +213,50 @@ def abreviar_nome(nome):
 
 def data_valida(d):
     # Descarta leituras impossíveis (ex.: ano 2086 por erro de OCR).
-    return 2000 <= d.year <= date.today().year + 1
+    return 2020 <= d.year <= date.today().year + 1  # 2016 é a data de revisão impressa no rodapé da ficha
+
+# Campo 3 (data da notificação), lido por grupo (dd, mm, aaaa) como o nascimento.
+GRUPOS_DATA = [
+    (0.7805, 0.1835, 0.8145, 0.2025, 2),
+    (0.8235, 0.1835, 0.8575, 0.2025, 2),
+    (0.8665, 0.1835, 0.9400, 0.2025, 4),
+]
+
+# Células individuais do campo 3 (px relativos a um recorte de 900 px de largura que começa em x=0,77).
+CELULAS_DATA = [(48, 132), (138, 218), (252, 332), (338, 420), (456, 540), (546, 628), (632, 716), (722, 808)]
+
+def ler_data_celulas(img):
+    """Lê cada caixinha como um dígito; o OCR costuma não ver o "0", então o 1º dígito do dia e o 3º do ano
+    (sempre 0 em 20xx) são completados."""
+    dig = []
+    for a, b in CELULAS_DATA:
+        x1, x2 = 0.77 + (a + 6) / 900 * 0.19, 0.77 + (b - 6) / 900 * 0.19
+        dig.append(re.sub(r"\D", "", ocr_digito(img, (x1, 0.1868, x2, 0.1990), "0123456789"))[:1])
+    for i in (0, 5):
+        if not dig[i]:
+            dig[i] = "0"
+    if not all(dig):
+        return ""
+    try:
+        d = datetime.strptime("".join(dig), "%d%m%Y").date()
+    except ValueError:
+        return ""
+    return d.isoformat() if data_valida(d) else ""
+
+def ler_data_grupos(img):
+    for fracao in (0.55, 0.8, None):
+        partes = []
+        for x1, y1, x2, y2, n in GRUPOS_DATA:
+            dig = re.sub(r"\D", "", ocr_caixas(img, (x1, y1, x2, y2), "0123456789", fracao))
+            partes.append(dig if len(dig) == n else "")
+        if all(partes):
+            try:
+                d = datetime.strptime("".join(partes), "%d%m%Y").date()
+            except ValueError:
+                continue
+            if data_valida(d):
+                return d.isoformat()
+    return ""
 
 def extrair_data(texto, crop_data):
     # 1) Recorte do campo 3 (caixinhas): 8 dígitos seguidos, ddmmaaaa.
@@ -323,12 +376,19 @@ def processar_pdf(pdf_path):
     # O nome do arquivo é mais confiável que o OCR; sem o padrão, usa o OCR.
     nome = nome_do_arquivo(pdf_path.name) or limpar_campo(valores["nome"])
     bairro = formatar_bairro(limpar_campo(valores["bairro"]))
+    bruto = limpar_campo(valores.get("distrito", ""))
+    letras = sum(ch.isalpha() for ch in bruto)
+    # Linha em branco costuma virar lixo ("—>—>—"): só vale com 4+ letras e maioria de letras.
+    distrito = formatar_bairro(bruto) if letras >= 4 and letras >= 0.7 * len(bruto.replace(" ", "")) else ""
+    # Zona rural: o bairro vem só como "Rural"; o distrito diz o lugar de verdade.
+    if distrito and len(distrito) > 3 and (not bairro or bairro.lower() == "rural"):
+        bairro = distrito
     logradouro = titulo_br(limpar_campo(valores["logradouro"]))
     unidade = simplificar_unidade(limpar_campo(valores["unidade"]))
     numero = limpar_campo(ocr_caixas(img, CAMPOS_CAIXAS["numero"], "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
-    if numero.upper() in ("SN", "S N"):
+    if numero.upper() in ("SN", "S N") or numero.strip("0") == "":   # vazio ou 0 = sem número
         numero = "S/N"
-    data_iso = extrair_data(texto, ocr_caixas(img, CAMPOS_CAIXAS["data"], "0123456789"))
+    data_iso = ler_data_celulas(img) or ler_data_grupos(img) or extrair_data(texto, ocr_caixas(img, CAMPOS_CAIXAS["data"], "0123456789"))
     agravo = classificar_agravo(ocr_digito(img, CAMPO_AGRAVO))
     semana = semana_epi(data_iso)
     anos = idade_anos(ler_nascimento(img), data_iso)

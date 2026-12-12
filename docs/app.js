@@ -188,7 +188,7 @@ function calcularAgrupamentos() {
     });
   };
   achar("rua", r => r.logradouro, r => r.logradouro);
-  achar("bairro", r => r.bairro, r => r.bairro);
+  achar("bairro", r => semAcento(r.bairro) === "rural" ? "" : r.bairro, r => r.bairro);   // "Rural" é genérico demais para agrupar
   // bairro com os mesmos casos de uma rua já aparece como rua
   agrupamentos = agrupamentos.filter(g => g.tipo === "rua" ||
     !agrupamentos.some(o => o.tipo === "rua" && g.ids.every(id => o.ids.includes(id)) && o.ids.length === g.ids.length));
