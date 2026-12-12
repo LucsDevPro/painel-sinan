@@ -170,6 +170,22 @@ _ALIAS_BAIRRO = {_chave_bairro(v): nome for nome, vs in BAIRROS_IGUAIS.items() f
 def canonizar_bairro(texto):
     return _ALIAS_BAIRRO.get(_chave_bairro(texto), texto)
 
+def titulo_br(texto):
+    """Primeiras letras maiúsculas; de/da/do/das/dos/e em minúsculas."""
+    palavras = (texto or "").lower().split()
+    return " ".join(p if (i and p in CONECTIVOS) else p[:1].upper() + p[1:] for i, p in enumerate(palavras))
+
+# Só a primeira palavra do bairro é abreviada.
+PREFIXOS_BAIRRO = {"vila": "Vl.", "residencial": "Res.", "jardim": "Jd.", "parque": "Pq.",
+                   "conjunto": "Cj.", "loteamento": "Lot.", "nucleo": "Núc.", "núcleo": "Núc.", "distrito": "Dist."}
+
+def formatar_bairro(texto):
+    nome = canonizar_bairro(texto)          # junta grafias do mesmo bairro
+    palavras = titulo_br(nome).split()
+    if len(palavras) > 1 and palavras[0].lower() in PREFIXOS_BAIRRO:
+        palavras[0] = PREFIXOS_BAIRRO[palavras[0].lower()]
+    return " ".join(palavras)
+
 def abreviar_nome(nome):
     partes = [p for p in normalizar(nome).split() if p]
     if not partes:
@@ -299,11 +315,8 @@ def processar_pdf(pdf_path):
     valores = {k: ocr_crop(img, v) for k, v in CAMPOS.items()}
     # O nome do arquivo é mais confiável que o OCR; sem o padrão, usa o OCR.
     nome = nome_do_arquivo(pdf_path.name) or limpar_campo(valores["nome"])
-    bairro_bruto = limpar_campo(valores["bairro"])
-    bairro = canonizar_bairro(bairro_bruto)
-    if bairro == bairro_bruto:
-        bairro = canonizar_bairro(limitar_palavras(bairro_bruto, 3))
-    logradouro = limpar_campo(valores["logradouro"])
+    bairro = formatar_bairro(limpar_campo(valores["bairro"]))
+    logradouro = titulo_br(limpar_campo(valores["logradouro"]))
     unidade = simplificar_unidade(limpar_campo(valores["unidade"]))
     numero = limpar_campo(ocr_caixas(img, CAMPOS_CAIXAS["numero"], "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
     if numero.upper() in ("SN", "S N"):

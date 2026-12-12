@@ -53,4 +53,4 @@ Configuração única:
 - **Alertas de agrupamento:** 2 ou mais casos na mesma rua ou no mesmo bairro em até 7 dias (`JANELA_DIAS`).
 - **Casos por bairro:** blocos por bairro na semana escolhida, comparados com a semana anterior (não é um mapa geográfico).
 - **Boletim em PDF:** botão "Boletim em PDF" abre a impressão do navegador; escolha "Salvar como PDF". O arquivo é gerado no navegador e não vai para o repositório.
-- **Bairro:** no máximo 3 palavras, sem contar "de/da/do/das/dos/e".
+- **Bairro e rua:** nome completo, com a primeira letra de cada palavra maiúscula. Vila, Residencial, Jardim, Parque, Conjunto, Loteamento, Núcleo e Distrito viram Vl., Res., Jd., Pq., Cj., Lot., Núc. e Dist. (`PREFIXOS_BAIRRO` em `processar.py`).
