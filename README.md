@@ -45,3 +45,12 @@ Configuração única:
 2. No Drive, compartilhe a pasta com o e-mail da conta de serviço (permissão de leitor).
 3. No GitHub: **Settings → Secrets and variables → Actions → New repository secret**, nome `GDRIVE_SA_KEY`, valor = o conteúdo do JSON.
 4. Se trocar a pasta, atualize `GDRIVE_FOLDER_ID` no workflow.
+
+## Recursos de vigilância
+
+- **Prazo do bloqueio:** 14 dias a partir da data da notificação (`DIAS_PRAZO` em `docs/app.js`). Pendentes e "não feitos" ficam em âmbar nos últimos 3 dias e em vermelho depois do prazo. O filtro Bloqueio tem a opção "Atrasado".
+- **Abrir no mapa:** link do Google Maps com rua, número e bairro. "Agrupar por bairro" e "Rota do dia" (pendentes agrupados por bairro) ajudam a montar o roteiro.
+- **Alertas de agrupamento:** 2 ou mais casos na mesma rua ou no mesmo bairro em até 7 dias (`JANELA_DIAS`).
+- **Casos por bairro:** blocos por bairro na semana escolhida, comparados com a semana anterior (não é um mapa geográfico).
+- **Boletim em PDF:** botão "Boletim em PDF" abre a impressão do navegador; escolha "Salvar como PDF". O arquivo é gerado no navegador e não vai para o repositório.
+- **Bairro:** no máximo 3 palavras, sem contar "de/da/do/das/dos/e".

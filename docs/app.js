@@ -142,6 +142,139 @@ function bloqResumo(r) {
 }
 const hojeISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
+// ---- Prazo do bloqueio (14 dias a partir da data da notificação) ----
+const DIAS_PRAZO = 14;
+const diasDesde = iso => iso ? Math.round((Date.parse(hojeISO()) - Date.parse(iso)) / 864e5) : null;
+function prazoInfo(r) {
+  if (estadoBloq(r) === "feito") return null;
+  const d = diasDesde(r.data_notificacao);
+  if (d === null || d < 0) return null;
+  const resta = DIAS_PRAZO - d;
+  if (resta < 0) return { nivel: "atrasado", texto: `Atrasado há ${-resta} ${-resta === 1 ? "dia" : "dias"}` };
+  if (resta === 0) return { nivel: "atencao", texto: "Prazo vence hoje" };
+  return { nivel: resta <= 3 ? "atencao" : "ok", texto: `Prazo: ${resta} ${resta === 1 ? "dia" : "dias"}` };
+}
+const nivelPrazo = r => (prazoInfo(r) || {}).nivel || "";
+
+// ---- Mapa (Google Maps) ----
+function linkMapa(r) {
+  const fim = [r.logradouro, r.numero && r.numero !== "S/N" ? r.numero : "", r.bairro].filter(Boolean).join(", ");
+  if (!r.logradouro && !r.bairro) return "";
+  return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(fim + ", Ponta Porã, MS");
+}
+
+// ---- Agrupamentos: 2 ou mais casos na mesma rua ou bairro em até 7 dias ----
+const JANELA_DIAS = 7;
+const semAcento = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+let agrupamentos = [];       // { tipo, nome, ids, inicio, fim }
+let marcaAgrup = new Map();  // id -> { tipo, n }
+function calcularAgrupamentos() {
+  agrupamentos = []; marcaAgrup = new Map();
+  const achar = (tipo, chave, nomeDe) => {
+    const m = new Map();
+    dados.forEach(r => { const k = semAcento(chave(r)); if (k && r.data_notificacao) (m.get(k) || m.set(k, []).get(k)).push(r); });
+    m.forEach(lista => {
+      lista.sort((a, b) => a.data_notificacao.localeCompare(b.data_notificacao));
+      let grupo = [lista[0]];
+      const fechar = () => {
+        if (grupo.length >= 2) agrupamentos.push({ tipo, nome: nomeDe(grupo[0]), ids: grupo.map(x => x.id),
+          inicio: grupo[0].data_notificacao, fim: grupo[grupo.length - 1].data_notificacao });
+      };
+      for (let i = 1; i < lista.length; i++) {
+        const dif = (Date.parse(lista[i].data_notificacao) - Date.parse(grupo[grupo.length - 1].data_notificacao)) / 864e5;
+        if (dif <= JANELA_DIAS) grupo.push(lista[i]); else { fechar(); grupo = [lista[i]]; }
+      }
+      fechar();
+    });
+  };
+  achar("rua", r => r.logradouro, r => r.logradouro);
+  achar("bairro", r => r.bairro, r => r.bairro);
+  // bairro com os mesmos casos de uma rua já aparece como rua
+  agrupamentos = agrupamentos.filter(g => g.tipo === "rua" ||
+    !agrupamentos.some(o => o.tipo === "rua" && g.ids.every(id => o.ids.includes(id)) && o.ids.length === g.ids.length));
+  agrupamentos.sort((a, b) => b.fim.localeCompare(a.fim) || b.ids.length - a.ids.length);
+  [...agrupamentos].sort((a, b) => (a.tipo === "rua" ? 0 : 1) - (b.tipo === "rua" ? 0 : 1)).forEach(g =>
+    g.ids.forEach(id => { if (!marcaAgrup.has(id)) marcaAgrup.set(id, { tipo: g.tipo, n: g.ids.length }); }));
+}
+
+function atualizarAlertas() {
+  const box = $("alertas"), lista = $("alertaLista");
+  lista.innerHTML = "";
+  box.hidden = !agrupamentos.length;
+  agrupamentos.slice(0, 8).forEach(g => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "alerta " + g.tipo;
+    const dias = Math.round((Date.parse(g.fim) - Date.parse(g.inicio)) / 864e5);
+    b.innerHTML = '<b></b><span></span>';
+    b.querySelector("b").textContent = (g.tipo === "rua" ? "" : "Bairro ") + g.nome;
+    b.querySelector("span").textContent = `${g.ids.length} casos` + (dias ? ` em ${dias + 1} dias` : " no mesmo dia") + ` · ${dataBR(g.inicio)} a ${dataBR(g.fim)}`;
+    b.onclick = () => {
+      if (g.tipo === "bairro") {
+        const alvo = dados.find(r => semAcento(r.bairro) === semAcento(g.nome));
+        if (alvo) { $("busca").value = ""; definirFiltro("bairro", alvo.bairro); }
+      } else { $("busca").value = g.nome; $("busca").dispatchEvent(new Event("input")); }
+      $("barra").scrollIntoView({ behavior: "smooth" });
+    };
+    lista.append(b);
+  });
+  if (agrupamentos.length > 8) {
+    const p = document.createElement("p"); p.className = "muted"; p.textContent = `E mais ${agrupamentos.length - 8} agrupamentos.`;
+    lista.append(p);
+  }
+}
+
+// ---- Semana anterior ----
+function semanaAnteriorChave(chave) {
+  const ano = Math.floor(chave / 100), s = chave % 100;
+  return s > 1 ? chave - 1 : (ano - 1) * 100 + 52;
+}
+const chaveParaLabel = c => `SE ${c % 100}/${Math.floor(c / 100)}`;
+function semanaBase() {
+  const esc = $("semana").value;
+  if (esc) { const r = dados.find(x => semanaLabel(x) === esc); return r ? semanaChave(r) : 0; }
+  const cs = dados.filter(r => r.semana_epi).map(semanaChave);
+  return cs.length ? Math.max(...cs) : 0;
+}
+
+function atualizarBairros() {
+  const box = $("bairrosBox"), cont = $("bairrosBlocos");
+  const base = semanaBase();
+  cont.innerHTML = "";
+  if (!base) { box.hidden = true; return; }
+  box.hidden = false;
+  const ant = semanaAnteriorChave(base);
+  const ign = ["semana", "bairro"];
+  const lista = filtrados(ign);
+  const atual = contar(lista.filter(r => semanaChave(r) === base), r => r.bairro);
+  const antes = contar(lista.filter(r => semanaChave(r) === ant), r => r.bairro);
+  const totA = [...atual.values()].reduce((a, b) => a + b, 0), totP = [...antes.values()].reduce((a, b) => a + b, 0);
+  const dif = totA - totP;
+  $("bairrosTitulo").textContent = `Casos por bairro na ${chaveParaLabel(base)}`;
+  $("bairrosSub").textContent = `${totA} ${totA === 1 ? "caso" : "casos"} contra ${totP} na ${chaveParaLabel(ant)} (${dif > 0 ? "+" : ""}${dif}). Cada bloco é um bairro; clique para filtrar.`;
+  const nomes = [...new Set([...atual.keys(), ...antes.keys()])]
+    .sort((a, b) => (atual.get(b) || 0) - (atual.get(a) || 0) || (antes.get(b) || 0) - (antes.get(a) || 0) || a.localeCompare(b, "pt-BR"));
+  const max = Math.max(1, ...atual.values());
+  if (!nomes.length) { cont.innerHTML = '<p class="vazio-g">Sem casos nessas duas semanas.</p>'; return; }
+  nomes.forEach(n => {
+    const a = atual.get(n) || 0, p = antes.get(n) || 0, d = a - p;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "bloco" + ($("bairro").value === n ? " ativo" : "") + (a === 0 ? " zero" : "");
+    b.style.setProperty("--i", (a / max).toFixed(2));
+    b.setAttribute("aria-pressed", $("bairro").value === n);
+    b.setAttribute("aria-label", `${n}: ${a} ${a === 1 ? "caso" : "casos"} na semana, ${p} na anterior`);
+    b.innerHTML = '<span class="bn"></span><b></b><span class="bd"></span>';
+    b.querySelector(".bn").textContent = n;
+    b.querySelector("b").textContent = a;
+    const bd = b.querySelector(".bd");
+    bd.textContent = d > 0 ? `▲ +${d} vs anterior` : d < 0 ? `▼ ${d} vs anterior` : "= igual à anterior";
+    bd.classList.add(d > 0 ? "sobe" : d < 0 ? "desce" : "igual");
+    b.onclick = () => definirFiltro("bairro", n);
+    cont.append(b);
+  });
+}
+
+let agruparBairro = false;
 let dados = [];
 let ordenacao = { col: "data", dir: -1 }; // mais recentes primeiro
 
@@ -157,10 +290,14 @@ function filtrados(ignorar = []) {
       (!b || r.bairro === b) &&
       (!f || r.faixa_etaria === f) &&
       (!u || r.unidade === u) &&
-      (!bl || estadoBloq(r) === bl) &&
+      (!bl || (bl === "atrasado" ? nivelPrazo(r) === "atrasado" : estadoBloq(r) === bl)) &&
       (!so || r.revisar) &&
       [r.nome_exibicao, r.bairro, r.logradouro, r.numero, r.unidade].join(" ").toLowerCase().includes(q))
     .sort((a, b2) => {
+      if (agruparBairro) {
+        const g = (a.bairro || "~").localeCompare(b2.bairro || "~", "pt-BR");
+        if (g) return g;
+      }
       const x = col.ordem(a), y = col.ordem(b2);
       const c = typeof x === "number" ? x - y : String(x).localeCompare(String(y), "pt-BR", { numeric: true });
       return c * ordenacao.dir;
@@ -253,6 +390,12 @@ function controleBloqueio(r) {
     i.className = "bloq-pend"; i.textContent = "Pendente";
     wrap.append(i);
   }
+  const pz = prazoInfo(r);
+  if (pz) {
+    const s = document.createElement("span");
+    s.className = "prazo " + pz.nivel; s.textContent = pz.texto;
+    wrap.append(s);
+  }
   return wrap;
 }
 
@@ -274,6 +417,19 @@ function celula(c, r) {
     td.append(span);
   } else {
     td.textContent = v || "—";
+    if (c.id === "paciente" && marcaAgrup.has(r.id)) {
+      const m = marcaAgrup.get(r.id), s = document.createElement("span");
+      s.className = "agrup"; s.textContent = `Agrupamento: ${m.n} casos na mesma ${m.tipo === "rua" ? "rua" : "região"}`;
+      s.title = m.tipo === "rua" ? "Mais casos na mesma rua em até 7 dias" : "Mais casos no mesmo bairro em até 7 dias";
+      td.append(s);
+    }
+    if (c.id === "rua" && linkMapa(r)) {
+      const a = document.createElement("a");
+      a.className = "mapa"; a.href = linkMapa(r); a.target = "_blank"; a.rel = "noopener";
+      a.textContent = "Abrir no mapa";
+      a.setAttribute("aria-label", "Abrir no mapa: " + [r.logradouro, r.numero, r.bairro].filter(Boolean).join(", "));
+      td.append(a);
+    }
   }
   return td;
 }
@@ -285,13 +441,24 @@ function render() {
   const corpo = $("linhas");
   corpo.innerHTML = "";
   if (!primeiraRender) { corpo.classList.remove("troca"); void corpo.offsetWidth; corpo.classList.add("troca"); }
+  let bairroAtual = null;
   arr.forEach((r, i) => {
+    if (agruparBairro && (r.bairro || "Sem bairro") !== bairroAtual) {
+      bairroAtual = r.bairro || "Sem bairro";
+      const doGrupo = arr.filter(x => (x.bairro || "Sem bairro") === bairroAtual);
+      const pend = doGrupo.filter(x => estadoBloq(x) !== "feito").length;
+      const gt = document.createElement("tr"), gd = document.createElement("td");
+      gt.className = "grupo"; gd.colSpan = COLUNAS.length;
+      gd.textContent = `${bairroAtual} · ${doGrupo.length} ${doGrupo.length === 1 ? "caso" : "casos"}` + (pend ? ` · ${pend} para bloquear` : " · tudo bloqueado");
+      gt.append(gd); corpo.append(gt);
+    }
     const tr = document.createElement("tr");
     if (primeiraRender && i < 14) { tr.classList.add("entra"); tr.style.animationDelay = (i * 45) + "ms"; }
     if (r.revisar) {
       tr.className = "revisar";
       tr.title = "Conferir manualmente: " + (r.pendencias || []).join(", ");
     }
+    if (nivelPrazo(r) === "atrasado") tr.classList.add("atrasado");
     COLUNAS.forEach(c => tr.append(celula(c, r)));
     corpo.append(tr);
   });
@@ -308,6 +475,7 @@ function render() {
   primeiraRender = false;
   atualizarCartoes(arr);
   atualizarGraficos();
+  atualizarBairros();
   contarFiltros();
   if (!$("resumoBox").hidden) atualizarResumo();
 }
@@ -360,6 +528,9 @@ function atualizarCartoes(arr) {
   animarNumero($("chik"), arr.filter(r => r.doenca === "Chikungunya").length);
   animarNumero($("revisar"), arr.filter(r => r.revisar).length);
   animarNumero($("bloqPend"), arr.filter(r => estadoBloq(r) === "pendente").length);
+  const atras = arr.filter(r => nivelPrazo(r) === "atrasado").length;
+  animarNumero($("atrasados"), atras);
+  $("atrasados").closest(".card").classList.toggle("alerta-on", atras > 0);
   const feitos = arr.filter(r => estadoBloq(r) === "feito").length;
   const pct = arr.length ? Math.round(feitos / arr.length * 100) : 0;
   $("anelProg").style.strokeDashoffset = 113.1 * (1 - pct / 100);
@@ -485,6 +656,8 @@ async function iniciar() {
       $("atualizado").hidden = false;
     }
     subtitulo();
+    calcularAgrupamentos();
+    atualizarAlertas();
     preencherFiltros();
     render();
     carregarBloqueios();
@@ -540,6 +713,12 @@ function semanaDoResumo() {
   return semanaLabel(comSemana.reduce((a, b) => semanaChave(b) > semanaChave(a) ? b : a));
 }
 
+function agrupamentosDaLista(lista) {
+  const ids = new Set(lista.map(r => r.id));
+  return agrupamentos.filter(g => g.ids.some(id => ids.has(id)))
+    .map(g => `${g.tipo === "rua" ? "" : "bairro "}${g.nome} (${g.ids.length} casos)`);
+}
+
 function montarResumo() {
   const semana = semanaDoResumo();
   const lista = filtrados()
@@ -558,6 +737,8 @@ function montarResumo() {
     `*Notificações ${semana}*`,
     `${lista.length} ${lista.length === 1 ? "caso" : "casos"} (${partes.join(", ")})`,
     `Bloqueios: ${feitos} feito${feitos === 1 ? "" : "s"}, ${naoFeitos} não feito${naoFeitos === 1 ? "" : "s"}, ${pendentes} pendente${pendentes === 1 ? "" : "s"}`,
+    ...(lista.filter(r => nivelPrazo(r) === "atrasado").length ? [`⚠️ ${lista.filter(r => nivelPrazo(r) === "atrasado").length} com prazo de bloqueio vencido (mais de ${DIAS_PRAZO} dias)`] : []),
+    ...agrupamentosDaLista(lista).map(t => `🔔 Agrupamento: ${t}`),
     ...(naoFeitos ? [`Motivos de não feito: ${[...contar(lista.filter(r => estadoBloq(r) === "nao"), motivoBloq)].map(([m, n]) => `${m} (${n})`).join(", ")}`] : []),
     "",
   ];
@@ -610,6 +791,72 @@ $("copiarResumo").onclick = async () => {
     $("resumoDica").textContent = "Selecione o texto e copie manualmente (Ctrl+C).";
   }
 };
+
+// ---- Agrupar por bairro e rota do dia ----
+function marcarAgrupar() {
+  $("agrupar").setAttribute("aria-pressed", agruparBairro);
+  $("agrupar").classList.toggle("ligado", agruparBairro);
+}
+$("agrupar").onclick = () => { agruparBairro = !agruparBairro; marcarAgrupar(); render(); };
+$("rota").onclick = () => {
+  // pendentes agrupados por bairro, os mais antigos primeiro dentro de cada bairro
+  $("bloqueio").value = "pendente";
+  agruparBairro = true; marcarAgrupar();
+  ordenacao = { col: "data", dir: 1 };
+  montarCabecalho();
+  $("bloqueio").dispatchEvent(new Event("input"));
+  aviso("Rota do dia: pendentes agrupados por bairro");
+};
+
+// ---- Boletim semanal em PDF (impressão do navegador: escolha "Salvar como PDF") ----
+function montarBoletim() {
+  const semana = semanaDoResumo();
+  const lista = filtrados().filter(r => semanaLabel(r) === semana)
+    .sort((a, b) => (a.bairro || "").localeCompare(b.bairro || "", "pt-BR") || (a.data_notificacao || "").localeCompare(b.data_notificacao || ""));
+  if (!semana || !lista.length) return false;
+  const base = semanaChave(lista[0]), ant = semanaAnteriorChave(base);
+  const antCount = dados.filter(r => semanaChave(r) === ant).length;
+  const cont = d => lista.filter(r => r.doenca === d).length;
+  const feitos = lista.filter(r => estadoBloq(r) === "feito").length;
+  const naoF = lista.filter(r => estadoBloq(r) === "nao");
+  const pend = lista.length - feitos - naoF.length;
+  const el = document.createElement("div");
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const dif = lista.length - antCount;
+  const motivos = [...contar(naoF, motivoBloq)].map(([m, n]) => `${esc(m)} (${n})`).join(", ");
+  const alertas = agrupamentosDaLista(lista);
+  const porBairro = [...contar(lista, r => r.bairro || "Sem bairro")].sort((a, b) => b[1] - a[1]);
+  el.innerHTML = `
+    <header class="bol-topo"><img src="logo.png" alt="" onerror="this.remove()"><div>
+      <h1>Boletim semanal de arboviroses</h1>
+      <p>Vigilância Epidemiológica · Ponta Porã, MS · ${esc(semana)}</p></div></header>
+    <section class="bol-kpis">
+      <div><b>${lista.length}</b><span>casos notificados</span></div>
+      <div><b>${cont("Dengue")}</b><span>dengue</span></div>
+      <div><b>${cont("Chikungunya")}</b><span>chikungunya</span></div>
+      <div><b>${dif > 0 ? "+" : ""}${dif}</b><span>vs ${esc(chaveParaLabel(ant))} (${antCount})</span></div>
+    </section>
+    <h2>Bloqueios</h2>
+    <p>${feitos} feito${feitos === 1 ? "" : "s"}, ${naoF.length} não feito${naoF.length === 1 ? "" : "s"}, ${pend} pendente${pend === 1 ? "" : "s"}.${motivos ? " Motivos de não feito: " + motivos + "." : ""}</p>
+    ${alertas.length ? `<h2>Alertas de agrupamento</h2><ul>${alertas.map(a => `<li>${esc(a)}</li>`).join("")}</ul>` : ""}
+    <h2>Casos por bairro</h2>
+    <p>${porBairro.map(([n, q]) => `${esc(n)}: ${q}`).join(" · ")}</p>
+    <h2>Casos</h2>
+    <table><thead><tr><th>Paciente</th><th>Idade</th><th>Doença</th><th>Endereço</th><th>Bairro</th><th>Unidade</th><th>Bloqueio</th></tr></thead><tbody>
+    ${lista.map(r => `<tr><td>${esc(r.nome_exibicao)}</td><td>${esc(r.faixa_etaria)}</td><td>${esc(r.doenca)}</td>
+      <td>${esc([r.logradouro, r.numero].filter(Boolean).join(", "))}</td><td>${esc(r.bairro)}</td><td>${esc(r.unidade)}</td><td>${esc(bloqResumo(r).replace(/^\S+\s/, ""))}</td></tr>`).join("")}
+    </tbody></table>
+    <footer>Gerado em ${new Date().toLocaleDateString("pt-BR")}. Nomes abreviados. Fonte: SINAN.</footer>`;
+  $("boletimDoc").replaceChildren(...el.childNodes);
+  return true;
+}
+$("boletim").onclick = () => {
+  if (!montarBoletim()) { aviso("Sem casos para o boletim com esses filtros", "erro"); return; }
+  document.body.classList.add("imprimindo");
+  aviso("Na janela de impressão, escolha Salvar como PDF");
+  setTimeout(() => window.print(), 300);
+};
+addEventListener("afterprint", () => document.body.classList.remove("imprimindo"));
 
 // ---- Efeitos de interface ----
 const sutil = !matchMedia("(prefers-reduced-motion: reduce)").matches;

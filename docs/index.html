@@ -37,6 +37,7 @@
     <article class="card c-dengue"><span class="rotulo">Dengue</span><b id="dengue">0</b></article>
     <article class="card c-chik"><span class="rotulo">Chikungunya</span><b id="chik">0</b></article>
     <article class="card c-rev"><span class="rotulo">Para conferir</span><b id="revisar">0</b></article>
+    <article class="card c-atraso"><span class="rotulo">Bloqueio atrasado</span><b id="atrasados">0</b><span class="sub" id="atrasadosSub">Prazo de 14 dias</span></article>
     <article class="card c-bloq"><span class="rotulo">Bloqueio pendente</span><b id="bloqPend">0</b>
       <div class="anel-prog" role="img" aria-label="Bloqueios feitos" id="anelBloq">
         <svg viewBox="0 0 44 44" aria-hidden="true"><circle class="fundo" cx="22" cy="22" r="18"/><circle class="prog" id="anelProg" cx="22" cy="22" r="18"/></svg>
@@ -60,6 +61,18 @@
     </article>
   </section>
 
+  <section class="painel alertas" id="alertas" aria-label="Alertas de agrupamento" hidden>
+    <h2>Alertas de agrupamento</h2>
+    <p class="muted">Dois ou mais casos na mesma rua ou no mesmo bairro em até 7 dias.</p>
+    <div class="alerta-lista" id="alertaLista"></div>
+  </section>
+
+  <section class="painel bairros" id="bairrosBox" aria-label="Casos por bairro" hidden>
+    <h2 id="bairrosTitulo">Casos por bairro</h2>
+    <p class="muted" id="bairrosSub"></p>
+    <div class="blocos" id="bairrosBlocos"></div>
+  </section>
+
   <div class="sentinela" id="sentinela" aria-hidden="true"></div>
   <section class="barra" id="barra" aria-label="Busca e filtros">
     <input id="busca" type="search" placeholder="Buscar nome, rua ou bairro" aria-label="Buscar">
@@ -70,7 +83,10 @@
     <button id="filtrosBtn" type="button" class="sec" aria-expanded="false" aria-controls="filtrosBox">
       Filtros <span id="filtrosQtd" class="badge" hidden>0</span>
     </button>
+    <button id="agrupar" type="button" class="sec" aria-pressed="false">Agrupar por bairro</button>
+    <button id="rota" type="button" class="sec">Rota do dia</button>
     <button id="resumoBtn" type="button" class="prim">Resumo da semana</button>
+    <button id="boletim" type="button" class="sec">Boletim em PDF</button>
     <button id="copiar" type="button" class="sec">Copiar tabela</button>
     <button id="csv" type="button" class="sec">Baixar CSV</button>
   </section>
@@ -89,6 +105,7 @@
     <select id="bloqueio" aria-label="Bloqueio">
       <option value="">Todos os bloqueios</option>
       <option value="pendente">Pendente</option>
+      <option value="atrasado">Atrasado (mais de 14 dias)</option>
       <option value="feito">Feito</option>
       <option value="nao">Não feito</option>
     </select>
@@ -121,6 +138,8 @@
     <p class="muted" id="status" role="status"></p>
     <p class="muted" id="sync" role="status"></p>
   </section>
+
+  <div id="boletimDoc" class="boletim-doc" aria-hidden="true"></div>
 
   <footer class="rodape">Casos notificados no SINAN. Os nomes aparecem abreviados.</footer>
 </main>

@@ -133,8 +133,24 @@ def nome_do_arquivo(nome_arquivo):
     m = re.match(r"^DENGUE_CHIKUNGUNYA_(.+?)_\d{4}-\d{2}-\d{2}\.pdf$", nome_arquivo, re.I)
     return m.group(1).replace("_", " ").strip() if m else ""
 
+CONECTIVOS = {"de", "da", "do", "das", "dos", "e"}
+
 def limitar_palavras(texto, maximo=3):
-    return " ".join((texto or "").split()[:maximo])
+    """Mantém até `maximo` palavras; "de/da/do/das/dos/e" não entram na contagem,
+    mas nunca ficam sobrando no fim ("Residencial Júlia de Oliveira")."""
+    saida, contadas = [], 0
+    for p in (texto or "").split():
+        if p.lower() in CONECTIVOS:
+            if contadas >= maximo:
+                break
+        else:
+            if contadas >= maximo:
+                break
+            contadas += 1
+        saida.append(p)
+    while saida and saida[-1].lower() in CONECTIVOS:
+        saida.pop()
+    return " ".join(saida)
 
 def abreviar_nome(nome):
     partes = [p for p in normalizar(nome).split() if p]
