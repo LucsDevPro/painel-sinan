@@ -2,6 +2,15 @@
 
 const $ = id => document.getElementById(id);
 
+// Aviso rápido no rodapé da tela.
+function aviso(texto, tipo = "ok") {
+  const el = document.createElement("div");
+  el.className = "aviso " + tipo;
+  el.textContent = texto;
+  $("avisos").append(el);
+  setTimeout(() => { el.classList.add("saindo"); setTimeout(() => el.remove(), 260); }, 2600);
+}
+
 const semanaLabel = r => r.semana_epi ? `SE ${r.semana_epi}/${r.ano_epi}` : "Sem semana";
 const semanaChave = r => r.semana_epi ? r.ano_epi * 100 + r.semana_epi : 0;
 const dataBR = iso => iso ? iso.split("-").reverse().join("/") : "";
@@ -51,14 +60,15 @@ async function postar(corpo) {
   if (!j.ok) throw new Error(j.erro || "erro");
 }
 
-async function enviarFila() {
+async function enviarFila(notificar = false) {
   if (!API.url) return;
   let falhou = false;
   for (const id of [...fila]) {
     const r = dados.find(x => x.id === id);
     const b = bloqueios[id] || {};
     try {
-      await postar({ id, paciente: r ? r.nome_exibicao : "", semana: r ? semanaLabel(r) : "", unidade: r ? r.unidade : "",
+      await postar({ id, paciente: r ? r.nome_exibicao : "", bairro: r ? r.bairro : "", logradouro: r ? r.logradouro : "",
+        numero: r ? r.numero : "", semana: r ? semanaLabel(r) : "", unidade: r ? r.unidade : "",
         status: b.status || "", motivo: b.motivo || "", outro: b.outro || "", data: b.data || "" });
       fila = fila.filter(x => x !== id); salvarFila();
     } catch (e) { falhou = true; break; }
@@ -66,6 +76,7 @@ async function enviarFila() {
   avisoSync(falhou
     ? "Sem conexão com a planilha. As marcações estão salvas neste aparelho e serão enviadas depois."
     : "Bloqueios salvos na planilha.");
+  if (notificar) falhou ? aviso("Sem conexão: salvo só neste aparelho", "erro") : aviso("Bloqueio salvo na planilha");
 }
 
 function gravarBloqueio(r, valor) {
@@ -75,7 +86,7 @@ function gravarBloqueio(r, valor) {
     if (!fila.includes(r.id)) fila.push(r.id);
     salvarFila();
     avisoSync("Salvando na planilha…");
-    enviarFila();
+    enviarFila(true);
   }
   render();
 }
@@ -86,9 +97,18 @@ async function carregarBloqueios() {
   try {
     const res = await fetch(API.url);
     const remoto = await res.json();
+    const versaoScript = remoto._v; delete remoto._v;
     const local = bloqueios;
     bloqueios = remoto;
     fila.forEach(id => { if (local[id]) bloqueios[id] = local[id]; else delete bloqueios[id]; }); // o que ainda não foi enviado vale mais
+    // Script novo (v2): reenvia uma vez as marcações existentes para completar bairro, rua e número na planilha.
+    try {
+      if (versaoScript >= 2 && !localStorage.getItem("painel_sinan_enderecos_v1")) {
+        Object.keys(bloqueios).forEach(id => { if (!fila.includes(id)) fila.push(id); });
+        salvarFila();
+        localStorage.setItem("painel_sinan_enderecos_v1", "1");
+      }
+    } catch (e) {}
     salvarBloqueios();
     render();
     await enviarFila();
@@ -107,6 +127,18 @@ function textoBloq(r) {
     return "Não feito (" + m.toLowerCase() + ")";
   }
   return "Pendente";
+}
+// Texto do bloqueio para o resumo do WhatsApp: situação e, se não foi feito, o motivo.
+function motivoBloq(r) {
+  const b = bloqueios[r.id] || {};
+  const m = b.motivo === "Outro" ? (b.outro || "outro motivo") : (b.motivo || "motivo não informado");
+  return m.toLowerCase();
+}
+function bloqResumo(r) {
+  const b = bloqueios[r.id] || {};
+  if (b.status === "feito") return "✅ Feito" + (b.data ? " em " + dataBR(b.data) : "");
+  if (b.status === "nao") return "❌ Não feito. Motivo: " + motivoBloq(r);
+  return "⏳ Pendente";
 }
 const hojeISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
@@ -135,7 +167,20 @@ function filtrados(ignorar = []) {
     });
 }
 
+function sincronizarOrdenar() {
+  const sel = $("ordenar");
+  if (!sel.options.length) COLUNAS.forEach(c => sel.append(new Option(c.titulo, c.id)));
+  sel.value = ordenacao.col;
+  $("ordemDir").textContent = ordenacao.dir === 1 ? "▲" : "▼";
+}
+$("ordenar").onchange = e => {
+  ordenacao = { col: e.target.value, dir: e.target.value === "data" ? -1 : 1 };
+  montarCabecalho(); render();
+};
+$("ordemDir").onclick = () => { ordenacao = { ...ordenacao, dir: -ordenacao.dir }; montarCabecalho(); render(); };
+
 function montarCabecalho() {
+  sincronizarOrdenar();
   const tr = $("cabecalho");
   tr.innerHTML = "";
   COLUNAS.forEach(c => {
@@ -233,12 +278,16 @@ function celula(c, r) {
   return td;
 }
 
+let primeiraRender = true;
+
 function render() {
   const arr = filtrados();
   const corpo = $("linhas");
   corpo.innerHTML = "";
-  arr.forEach(r => {
+  if (!primeiraRender) { corpo.classList.remove("troca"); void corpo.offsetWidth; corpo.classList.add("troca"); }
+  arr.forEach((r, i) => {
     const tr = document.createElement("tr");
+    if (primeiraRender && i < 14) { tr.classList.add("entra"); tr.style.animationDelay = (i * 45) + "ms"; }
     if (r.revisar) {
       tr.className = "revisar";
       tr.title = "Conferir manualmente: " + (r.pendencias || []).join(", ");
@@ -256,6 +305,7 @@ function render() {
     corpo.append(tr);
   }
   $("status").textContent = `Exibindo ${arr.length} de ${dados.length} registros.`;
+  primeiraRender = false;
   atualizarCartoes(arr);
   atualizarGraficos();
   contarFiltros();
@@ -310,6 +360,11 @@ function atualizarCartoes(arr) {
   animarNumero($("chik"), arr.filter(r => r.doenca === "Chikungunya").length);
   animarNumero($("revisar"), arr.filter(r => r.revisar).length);
   animarNumero($("bloqPend"), arr.filter(r => estadoBloq(r) === "pendente").length);
+  const feitos = arr.filter(r => estadoBloq(r) === "feito").length;
+  const pct = arr.length ? Math.round(feitos / arr.length * 100) : 0;
+  $("anelProg").style.strokeDashoffset = 113.1 * (1 - pct / 100);
+  $("anelPct").textContent = pct + "%";
+  $("anelBloq").setAttribute("aria-label", `${pct}% dos bloqueios feitos`);
 }
 
 function subtitulo() {
@@ -422,6 +477,13 @@ async function iniciar() {
     const res = await fetch("notificacoes.json");
     if (!res.ok) throw new Error(res.status);
     dados = await res.json();
+    const lm = res.headers.get("last-modified");
+    if (lm && !isNaN(new Date(lm))) {
+      const d = new Date(lm);
+      $("atualizadoTxt").textContent = "Dados de " + d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })
+        + " às " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+      $("atualizado").hidden = false;
+    }
     subtitulo();
     preencherFiltros();
     render();
@@ -447,6 +509,7 @@ $("copiar").onclick = async () => {
   try {
     await navigator.clipboard.writeText(linhas);
     $("status").textContent = "Tabela copiada.";
+    aviso("Tabela copiada");
   } catch (e) {
     $("status").textContent = "Não foi possível copiar automaticamente. Use 'Baixar CSV'.";
   }
@@ -463,6 +526,7 @@ $("csv").onclick = () => {
   a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
   a.download = "notificacoes.csv";
   a.click();
+  aviso("CSV baixado");
   URL.revokeObjectURL(a.href);
 };
 
@@ -494,6 +558,7 @@ function montarResumo() {
     `*Notificações ${semana}*`,
     `${lista.length} ${lista.length === 1 ? "caso" : "casos"} (${partes.join(", ")})`,
     `Bloqueios: ${feitos} feito${feitos === 1 ? "" : "s"}, ${naoFeitos} não feito${naoFeitos === 1 ? "" : "s"}, ${pendentes} pendente${pendentes === 1 ? "" : "s"}`,
+    ...(naoFeitos ? [`Motivos de não feito: ${[...contar(lista.filter(r => estadoBloq(r) === "nao"), motivoBloq)].map(([m, n]) => `${m} (${n})`).join(", ")}`] : []),
     "",
   ];
   lista.forEach((r, i) => {
@@ -503,7 +568,7 @@ function montarResumo() {
       `${r.doenca === "REVISAR" ? "Doença a conferir" : r.doenca}${r.data_notificacao ? " • " + dataBR(r.data_notificacao) : ""}`,
       `${endereco || "Endereço não lido"}${r.bairro ? " – " + r.bairro : ""}`,
       `Unidade: ${r.unidade || "não lida"}`,
-      `Bloqueio: ${textoBloq(r).toLowerCase()}`,
+      `Bloqueio: ${bloqResumo(r)}`,
       ""
     );
   });
@@ -539,10 +604,54 @@ $("copiarResumo").onclick = async () => {
   try {
     await navigator.clipboard.writeText($("resumoTexto").value);
     $("resumoDica").textContent = "Texto copiado. Cole na conversa do WhatsApp.";
+    aviso("Texto copiado");
   } catch (e) {
     $("resumoTexto").select();
     $("resumoDica").textContent = "Selecione o texto e copie manualmente (Ctrl+C).";
   }
 };
+
+// ---- Efeitos de interface ----
+const sutil = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Onda ao clicar nos botões principais.
+document.addEventListener("pointerdown", e => {
+  const b = e.target.closest(".prim, .sec, .wpp");
+  if (!b || !sutil) return;
+  const r = b.getBoundingClientRect(), t = Math.max(r.width, r.height) * 2;
+  const o = document.createElement("span");
+  o.className = "ripple";
+  o.style.cssText = `width:${t}px;height:${t}px;left:${e.clientX - r.left - t / 2}px;top:${e.clientY - r.top - t / 2}px`;
+  b.append(o);
+  setTimeout(() => o.remove(), 650);
+});
+
+// Holofote que segue o mouse (cartões, painéis e cartões da lista) e leve movimento da arte do cabeçalho.
+let quadro = 0, ultimoEv = null;
+document.addEventListener("pointermove", e => {
+  if (e.pointerType !== "mouse" || !sutil) return;
+  ultimoEv = e;
+  if (quadro) return;
+  quadro = requestAnimationFrame(() => {
+    quadro = 0;
+    const ev = ultimoEv, el = ev.target.closest(".card, .painel, tbody tr");
+    if (el) {
+      const r = el.getBoundingClientRect();
+      el.style.setProperty("--mx", (ev.clientX - r.left) + "px");
+      el.style.setProperty("--my", (ev.clientY - r.top) + "px");
+    }
+    const hero = document.querySelector(".hero"), hr = hero.getBoundingClientRect();
+    if (ev.clientY < hr.bottom) {
+      hero.style.setProperty("--px", ((ev.clientX / innerWidth) * 2 - 1).toFixed(3));
+      hero.style.setProperty("--py", ((ev.clientY / Math.max(1, hr.bottom)) * 2 - 1).toFixed(3));
+    }
+  });
+});
+
+// Barra de busca ganha fundo de vidro quando gruda no topo; botão de voltar ao topo.
+new IntersectionObserver(([en]) => $("barra").classList.toggle("fixa", !en.isIntersecting), { threshold: 0 })
+  .observe($("sentinela"));
+addEventListener("scroll", () => $("topo").classList.toggle("vis", scrollY > 700), { passive: true });
+$("topo").onclick = () => scrollTo({ top: 0, behavior: sutil ? "smooth" : "auto" });
 
 iniciar();
