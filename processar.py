@@ -213,7 +213,7 @@ def abreviar_nome(nome):
 
 def data_valida(d):
     # Descarta leituras impossíveis (ex.: ano 2086 por erro de OCR).
-    return 2020 <= d.year <= date.today().year + 1  # 2016 é a data de revisão impressa no rodapé da ficha
+    return 2025 <= d.year <= date.today().year + 1  # 2016 é a data de revisão impressa no rodapé da ficha
 
 # Campo 3 (data da notificação), lido por grupo (dd, mm, aaaa) como o nascimento.
 GRUPOS_DATA = [
@@ -370,6 +370,20 @@ def id_registro(nome, data_iso, endereco, arquivo):
     # O painel liga o bloqueio marcado pelo usuário a este id.
     return hashlib.sha256(arquivo.strip().lower().encode("utf-8")).hexdigest()[:16]
 
+# Campo 29 (Zona): 1 urbana, 2 rural.
+CAMPO_ZONA = (0.522, 0.536, 0.549, 0.557)
+# Lugares que são zona rural mesmo quando a ficha marca zona urbana ou deixa em branco.
+LUGARES_RURAIS = ("rural", "itamarati", "cabeceira do apa", "distrito", "assentamento", "fazenda", "sitio",
+                  "chacara", "colonia", "aldeia", "reserva indigena")
+
+def classificar_zona(img, *textos):
+    chave = _chave_bairro(" ".join(t for t in textos if t))
+    if any(l in chave for l in LUGARES_RURAIS):
+        return "Rural"
+    if re.sub(r"\D", "", ocr_digito(img, CAMPO_ZONA, "12")) == "2":
+        return "Rural"
+    return "Urbana"
+
 def processar_pdf(pdf_path):
     img, texto = renderizar(pdf_path)
     valores = {k: ocr_crop(img, v) for k, v in CAMPOS.items()}
@@ -412,6 +426,7 @@ def processar_pdf(pdf_path):
         "bairro": bairro,
         "logradouro": logradouro,
         "numero": numero,
+        "zona": classificar_zona(img, bairro, logradouro, unidade),
         "endereco": endereco,
         "unidade": unidade,
         "doenca": agravo,

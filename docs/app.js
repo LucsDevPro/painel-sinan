@@ -276,24 +276,35 @@ function atualizarBairros() {
 
 let agruparBairro = false;
 let dados = [];
-let ordenacao = { col: "data", dir: -1 }; // mais recentes primeiro
+const zonaDe = r => r.zona || "Urbana";
+// Ordem padrão: semana mais recente primeiro; dentro da semana, zona urbana e depois rural; dentro da zona, por bairro.
+let ordenacao = { col: "padrao", dir: 1 };
 
 function filtrados(ignorar = []) {
   const v = id => ignorar.includes(id) ? "" : $(id).value;
-  const s = v("semana"), d = v("doenca"), b = v("bairro"), f = v("faixa"), u = v("unidade"), bl = v("bloqueio");
+  const s = v("semana"), d = v("doenca"), b = v("bairro"), f = v("faixa"), u = v("unidade"), bl = v("bloqueio"), z = v("zona");
   const q = $("busca").value.trim().toLowerCase(), so = $("soRevisar").checked;
-  const col = COLUNAS.find(c => c.id === ordenacao.col);
+  const col = COLUNAS.find(c => c.id === ordenacao.col) || COLUNAS.find(c => c.id === "data");
+  const padrao = ordenacao.col === "padrao" && !agruparBairro;
   return dados
     .filter(r =>
       (!s || semanaLabel(r) === s) &&
       (!d || r.doenca === d) &&
       (!b || r.bairro === b) &&
+      (!z || zonaDe(r) === z) &&
       (!f || r.faixa_etaria === f) &&
       (!u || r.unidade === u) &&
       (!bl || (bl === "atrasado" ? nivelPrazo(r) === "atrasado" : estadoBloq(r) === bl)) &&
       (!so || r.revisar) &&
       [r.nome_exibicao, r.bairro, r.logradouro, r.numero, r.unidade].join(" ").toLowerCase().includes(q))
     .sort((a, b2) => {
+      if (padrao) {
+        return (semanaChave(b2) - semanaChave(a))
+          || (zonaDe(a) === "Rural") - (zonaDe(b2) === "Rural")
+          || (a.bairro || "~").localeCompare(b2.bairro || "~", "pt-BR")
+          || (a.data_notificacao || "").localeCompare(b2.data_notificacao || "")
+          || (a.nome_exibicao || "").localeCompare(b2.nome_exibicao || "", "pt-BR");
+      }
       if (agruparBairro) {
         const g = (a.bairro || "~").localeCompare(b2.bairro || "~", "pt-BR");
         if (g) return g;
@@ -306,12 +317,13 @@ function filtrados(ignorar = []) {
 
 function sincronizarOrdenar() {
   const sel = $("ordenar");
-  if (!sel.options.length) COLUNAS.forEach(c => sel.append(new Option(c.titulo, c.id)));
+  if (!sel.options.length) { sel.append(new Option("Semana e bairro", "padrao")); COLUNAS.forEach(c => sel.append(new Option(c.titulo, c.id))); }
   sel.value = ordenacao.col;
   $("ordemDir").textContent = ordenacao.dir === 1 ? "▲" : "▼";
 }
 $("ordenar").onchange = e => {
   ordenacao = { col: e.target.value, dir: e.target.value === "data" ? -1 : 1 };
+  if (e.target.value === "padrao") ordenacao.dir = 1;
   montarCabecalho(); render();
 };
 $("ordemDir").onclick = () => { ordenacao = { ...ordenacao, dir: -ordenacao.dir }; montarCabecalho(); render(); };
@@ -423,6 +435,11 @@ function celula(c, r) {
       s.title = m.tipo === "rua" ? "Mais casos na mesma rua em até 7 dias" : "Mais casos no mesmo bairro em até 7 dias";
       td.append(s);
     }
+    if (c.id === "bairro" && zonaDe(r) === "Rural") {
+      const z = document.createElement("span");
+      z.className = "zona-rural"; z.textContent = "Zona rural";
+      td.append(z);
+    }
     if (c.id === "rua" && linkMapa(r)) {
       const a = document.createElement("a");
       a.className = "mapa"; a.href = linkMapa(r); a.target = "_blank"; a.rel = "noopener";
@@ -482,7 +499,7 @@ function render() {
 
 // Botão "Filtros": mostra quantos estão ativos, mesmo com o painel fechado.
 function contarFiltros() {
-  const n = ["semana", "doenca", "bairro", "faixa", "unidade", "bloqueio"].filter(id => $(id).value).length
+  const n = ["semana", "doenca", "bairro", "zona", "faixa", "unidade", "bloqueio"].filter(id => $(id).value).length
     + ($("soRevisar").checked ? 1 : 0);
   $("filtrosQtd").textContent = n;
   $("filtrosQtd").hidden = n === 0;
@@ -666,10 +683,10 @@ async function iniciar() {
   }
 }
 
-["semana", "doenca", "bairro", "faixa", "unidade", "bloqueio", "busca", "soRevisar"].forEach(id => $(id).addEventListener("input", render));
+["semana", "doenca", "bairro", "zona", "faixa", "unidade", "bloqueio", "busca", "soRevisar"].forEach(id => $(id).addEventListener("input", render));
 
 $("limpar").onclick = () => {
-  ["semana", "doenca", "bairro", "faixa", "unidade", "bloqueio", "busca"].forEach(id => { $(id).value = ""; });
+  ["semana", "doenca", "bairro", "zona", "faixa", "unidade", "bloqueio", "busca"].forEach(id => { $(id).value = ""; });
   $("soRevisar").checked = false;
   $("busca").dispatchEvent(new Event("input"));
 };
@@ -737,6 +754,7 @@ function montarResumo() {
     `*Notificações ${semana}*`,
     `${lista.length} ${lista.length === 1 ? "caso" : "casos"} (${partes.join(", ")})`,
     `Bloqueios: ${feitos} feito${feitos === 1 ? "" : "s"}, ${naoFeitos} não feito${naoFeitos === 1 ? "" : "s"}, ${pendentes} pendente${pendentes === 1 ? "" : "s"}`,
+    ...(lista.some(r => zonaDe(r) === "Rural") ? [`🌾 Zona rural: ${lista.filter(r => zonaDe(r) === "Rural").length}`] : []),
     ...(lista.filter(r => nivelPrazo(r) === "atrasado").length ? [`⚠️ ${lista.filter(r => nivelPrazo(r) === "atrasado").length} com prazo de bloqueio vencido (mais de ${DIAS_PRAZO} dias)`] : []),
     ...agrupamentosDaLista(lista).map(t => `🔔 Agrupamento: ${t}`),
     ...(naoFeitos ? [`Motivos de não feito: ${[...contar(lista.filter(r => estadoBloq(r) === "nao"), motivoBloq)].map(([m, n]) => `${m} (${n})`).join(", ")}`] : []),
@@ -767,7 +785,7 @@ $("resumoBtn").onclick = () => {
   box.hidden = !box.hidden;
   if (!box.hidden) { atualizarResumo(); box.scrollIntoView({ behavior: "smooth" }); }
 };
-["semana", "doenca", "bairro", "faixa", "unidade", "bloqueio", "busca", "soRevisar"].forEach(id =>
+["semana", "doenca", "bairro", "zona", "faixa", "unidade", "bloqueio", "busca", "soRevisar"].forEach(id =>
   $(id).addEventListener("input", () => { if (!$("resumoBox").hidden) atualizarResumo(); }));
 
 $("enviarWpp").onclick = () => {

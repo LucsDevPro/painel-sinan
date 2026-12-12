@@ -422,3 +422,5 @@ tr.grupo:hover td{background:var(--gelo)}
   .boletim-doc footer{margin-top:14px;font-size:10px;color:#555}
   @page{size:A4;margin:14mm}
 }
+
+.zona-rural{display:block;margin-top:4px;width:fit-content;font:800 12px/1.3 var(--texto);color:#1d6b3a;background:#dff3e5;border-radius:99px;padding:2px 9px}
